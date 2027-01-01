@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
+import { ethers } from 'ethers';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -10,7 +10,6 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { openPersonal } from '../mcp/dist/personal.js';
 
-const ethers = createRequire(import.meta.url)('ethers');
 const runner = fileURLToPath(new URL('../mcp/dist/index.js', import.meta.url));
 for (const [network, chainId, asset] of [['BSC', 56, 'BNB'], ['ETHEREUM', 1, 'ETH']]) {
   test(`personal ${network}: stdio creation, private recovery, inbound balance and signed transfer`, async context => {
@@ -32,7 +31,6 @@ for (const [network, chainId, asset] of [['BSC', 56, 'BNB'], ['ETHEREUM', 1, 'ET
     };`;
     const client = new Client({ name: 'personal-test', version: '1' });
     const env = { LIBER_PERSONAL_CONFIG: config, LIBER_PERSONAL_PASSWORD: password };
-    if (process.env.NODE_PATH) env.NODE_PATH = process.env.NODE_PATH;
     const create = { network, operation_id: randomUUID() };
     let wallet;
     try {

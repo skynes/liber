@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -35,4 +36,22 @@ test('install both release archives outside the workspace and initialize stdio',
     assert.equal(tools.length, 5);
     assert.ok(tools.every(tool => tool.annotations.readOnlyHint));
   } finally { await client.close(); }
+  const directory = mkdtempSync(join(folder, 'wallet-'));
+  const config = join(folder, 'wallet.json');
+  writeFileSync(config, JSON.stringify({ directory, rpc: { BSC: 'https://rpc.invalid/' } }));
+  const fixture = `globalThis.fetch = async (url, options) => {
+    if (url !== 'https://rpc.invalid/' || JSON.parse(options.body).method !== 'eth_chainId') throw Error('unexpected_rpc');
+    return Response.json({ id: 1, result: '0x38' });
+  };`;
+  const personal = new Client({ name: 'installed-wallet', version: '1' });
+  try {
+    await personal.connect(new StdioClientTransport({ command: process.execPath, cwd: folder,
+      args: ['--import', 'data:text/javascript,' + encodeURIComponent(fixture), join(folder, 'node_modules/@skynes/liber-mcp/dist/index.js')],
+      env: { LIBER_PERSONAL_CONFIG: config, LIBER_PERSONAL_PASSWORD: randomBytes(32).toString('hex') } }));
+    const created = await personal.callTool({ name: 'create_wallet', arguments: { network: 'BSC', operation_id: randomUUID() } });
+    assert.ok(!created.isError);
+    assert.match(created.structuredContent.address, /^0x[a-f0-9]{40}$/);
+    assert.equal(created.structuredContent.recovery_shown, false);
+    assert.doesNotMatch(JSON.stringify(created), /privateKey|mnemonic|phrase|ciphertext/i);
+  } finally { await personal.close(); }
 });

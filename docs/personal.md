@@ -12,7 +12,7 @@ No tokens, contract calls, bridges or other networks are supported by personal m
 
 ## Set up
 
-Use Node 22.13+ or 24 and the built workspace. The optional signer requires a trusted installation of `ethers` v6 (tested with 6.17.0) resolvable from the MCP process; it is **not** installed by the base workspace. For an existing managed dependency directory set `NODE_PATH` to its absolute `node_modules` path. Check with `node -p "require('ethers').version"`. Run `node --test test/personal.test.mjs` before using your own configuration. It uses disposable keys and simulated RPC responses.
+Use Node 22.13+ or 24. Follow the [workspace setup](../README.md). The signer is a pinned dependency of the MCP server; no extra module directory is needed. The standard test suite creates disposable wallets on both networks and simulates RPC responses without broadcasting. To rerun just these tests after building, use `node --test test/personal.test.mjs`.
 
 Run under a dedicated OS account. Do not give the agent a shell, filesystem access, terminal capture or access to the server's environment. A process with the password and database can control the funds outside MCP. Create a private directory outside the checkout (0700 on POSIX; restrict Windows ACLs) and a separate private configuration file:
 

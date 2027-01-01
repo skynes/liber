@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lstatSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { HDNodeWallet, Wallet, keccak256 } from 'ethers';
 import { isAbsolute, join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
@@ -45,15 +45,13 @@ function quantity(value: unknown) {
 }
 
 export function openPersonal(path: string) {
-  const password = process.env.LIBER_PERSONAL_PASSWORD;
-  requireThat(isAbsolute(path) && password && password.length >= 32, 'personal_configuration_required');
+  const password = process.env.LIBER_PERSONAL_PASSWORD ?? '';
+  requireThat(isAbsolute(path) && password.length >= 32, 'personal_configuration_required');
   const config = configuration.parse(JSON.parse(readFileSync(path, 'utf8')));
   const directory = lstatSync(config.directory);
   requireThat(directory.isDirectory() && (!process.getuid || (directory.uid === process.getuid() && !(directory.mode & 0o077))), 'private_directory_required');
   const networks = network.options.filter(name => config.rpc[name]);
   requireThat(networks.length, 'rpc_required');
-  const ethers = createRequire(import.meta.url)('ethers');
-  requireThat(/^6\./.test(ethers.version), 'ethers_v6_required');
   const database = join(config.directory, 'personal.sqlite');
   const stat = lstatSync(database, { throwIfNoEntry: false });
   const marker = join(config.directory, 'personal.initialized');
@@ -76,8 +74,8 @@ export function openPersonal(path: string) {
     requireThat(networks.includes(name), 'network_disabled');
   }
   async function unlock(row: Saved) {
-    const signer = await ethers.Wallet.fromEncryptedJson(row.encrypted, password);
-    requireThat(signer.address.toLowerCase() === row.address, 'wallet_mismatch');
+    const signer = await Wallet.fromEncryptedJson(row.encrypted, password);
+    requireThat(signer instanceof HDNodeWallet && signer.address.toLowerCase() === row.address, 'wallet_mismatch');
     return signer;
   }
   async function reveal(name: Network) {
@@ -85,9 +83,9 @@ export function openPersonal(path: string) {
     requireThat(row && !row.shown, 'recovery_not_available');
     const signer = await unlock(row);
     const phrase = signer.mnemonic?.phrase;
-    requireThat(phrase && ethers.Wallet.fromPhrase(phrase).address === signer.address, 'invalid_recovery');
+    requireThat(phrase && Wallet.fromPhrase(phrase).address === signer.address, 'invalid_recovery');
     requireThat(db.prepare('UPDATE wallets SET shown=1 WHERE network=? AND shown=0').run(name).changes, 'already_shown');
-    return phrase as string;
+    return phrase;
   }
   async function rpc(name: Network, method: string, params: unknown[] = []) {
     enabled(name);
@@ -134,10 +132,11 @@ export function openPersonal(path: string) {
         return describe(existing);
       }
       await verify(name);
-      const signer = ethers.Wallet.createRandom();
+      const signer = Wallet.createRandom();
       const encrypted = await signer.encrypt(password);
-      const restored = await ethers.Wallet.fromEncryptedJson(encrypted, password);
-      requireThat(restored.address === signer.address && restored.mnemonic?.phrase === signer.mnemonic.phrase, 'recovery_check_failed');
+      const restored = await Wallet.fromEncryptedJson(encrypted, password);
+      requireThat(restored instanceof HDNodeWallet && signer.mnemonic && restored.address === signer.address &&
+        restored.mnemonic?.phrase === signer.mnemonic.phrase, 'recovery_check_failed');
       db.prepare('INSERT INTO wallets(network,address,encrypted,operation_id) VALUES(?,?,?,?)').run(name, signer.address.toLowerCase(), encrypted, operation_id);
       return describe(saved(name)!);
     }
@@ -210,7 +209,7 @@ export function openPersonal(path: string) {
       const signer = await unlock(row);
       const signed = await signer.signTransaction({ chainId: terms.chain_id, type: 0, nonce: terms.nonce,
         value: BigInt(terms.amount_units), gasLimit: 21000n, gasPrice: BigInt(terms.gas_price), to: terms.recipient });
-      const hash = ethers.keccak256(signed);
+      const hash = keccak256(signed);
       approved();
       const claimed = db.prepare("UPDATE OR IGNORE payments SET state='unknown',hash=? WHERE operation_id=? AND state='prepared' AND terms=?")
         .run(hash, operation_id, prior.terms);
