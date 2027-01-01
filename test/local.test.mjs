@@ -25,7 +25,9 @@ test('watch-only BSC: restart, backup, partial payments, signed replay and no cl
   await client.connect(new StdioClientTransport({ command: process.execPath,
     args: [fileURLToPath(new URL('../mcp/dist/index.js', import.meta.url))], env: { LIBER_LOCAL_CONFIG: path } }));
   try {
-    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), ['create_invoice', 'get_invoice', 'list_projects']);
+    assert.deepEqual((await client.listTools()).tools.map(tool => tool.name).sort(), ['create_invoice', 'get_invoice', 'list_networks', 'list_projects']);
+    const capabilities = await client.callTool({ name: 'list_networks', arguments: {} });
+    assert.equal(capabilities.structuredContent.networks[0].spending_enabled, false);
     const result = await client.callTool({ name: 'list_projects', arguments: {} });
     assert.deepEqual(result.structuredContent.projects, [{ project_id, name: 'Test' }]);
   } finally { await client.close(); }

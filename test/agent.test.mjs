@@ -43,6 +43,8 @@ test('signs exact challenge, confines bearer to authenticated routes and checks 
       return Response.json({ status: 'authenticated', identity: { fingerprint }, access_token: token, access_token_expires_at: message.expires_at });
     }
     assert.equal(options.headers.Authorization, `Bearer ${token}`);
+    if (url.endsWith('/list_networks')) return Response.json({ networks: [{ network: 'BSC', asset: 'BNB', chain_id: 56,
+      decimals: 18, spending_enabled: false, custody: 'managed' }] });
     if (url.endsWith('/me')) return Response.json({ agent: 'agent', account_id: project_id, fingerprint,
       name: 'Test', expires_at: message.expires_at, access_token: token });
     if (url.endsWith('/get_project')) return Response.json({ project_id, merchant_id: project_id, api_key: token,
@@ -55,6 +57,11 @@ test('signs exact challenge, confines bearer to authenticated routes and checks 
   const agent = await LiberAgent.login(privateKey, { createAccount: true });
   assert.doesNotMatch(JSON.stringify(agent), /mvse_at_/);
   assert.equal((await agent.me()).access_token, undefined);
+  const [managed] = (await agent.commerce('list_networks', {})).networks;
+  assert.equal(managed.create_wallet_enabled, false);
+  assert.equal(managed.receive_enabled, false);
+  assert.equal(managed.invoice_enabled, false);
+  assert.equal(managed.recovery, 'operator_only');
   assert.doesNotMatch(JSON.stringify(await agent.commerce('get_project', { project_id })), /mvse_at_|webhook_secret|api_key/);
   await assert.rejects(agent.commerce('get_project', { project_id: 'b'.repeat(24) }), /invalid_response/);
   await assert.rejects(agent.ownFinances({ project_id, query: { action: 'balance' } }), /invalid_response/);

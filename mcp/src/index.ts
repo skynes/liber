@@ -10,6 +10,33 @@ import {
 
 const agentMode = Boolean(process.env.LIBER_AGENT_KEY_FILE || process.env.LIBER_AGENT_PASSPHRASE);
 const localPath = process.env.LIBER_LOCAL_CONFIG;
+const personalPath = process.env.LIBER_PERSONAL_CONFIG;
+if (personalPath !== undefined || process.env.LIBER_PERSONAL_PASSWORD !== undefined) {
+  if (!personalPath || localPath !== undefined || agentMode || process.env.LIBER_READ_API_KEY) throw new LiberError('choose_one_auth_mode');
+}
+const personalModule = personalPath ? await import('./personal.js') : undefined;
+const personal = personalModule?.openPersonal(personalPath!);
+if (process.argv.includes('--show-recovery-once') || process.argv.includes('--approve-payment')) {
+  if (!personal || !process.stdin.isTTY || !process.stdout.isTTY || process.argv.length !== 4 ||
+      !['--show-recovery-once', '--approve-payment'].includes(process.argv[2])) throw new LiberError('private_terminal_required');
+  const { createInterface } = await import('node:readline/promises');
+  const terminal = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    if (process.argv[2] === '--approve-payment') {
+      const row = await personal.run('get_payment', { operation_id: process.argv[3] });
+      if (row.state !== 'prepared') throw new LiberError('not_prepared');
+      console.log(JSON.stringify(row, null, 2));
+      const answer = await terminal.question('Amounts in wei. Type the full recipient address to authorize real funds: ');
+      if (answer === row.recipient) personal.approve(process.argv[3], String(row.confirm));
+      else throw new LiberError('cancelled');
+    } else {
+      const answer = await terminal.question('Private terminal only. Never paste the words into chat. Type SHOW to reveal once: ');
+      if (answer === 'SHOW') console.log(await personal.reveal(process.argv[3] as 'BSC' | 'ETHEREUM'));
+    }
+  } catch { console.error('Owner action cancelled or unavailable'); process.exitCode = 1; }
+  finally { terminal.close(); personal.close(); }
+  process.exit();
+}
 if (localPath !== undefined && (!localPath || agentMode || process.env.LIBER_READ_API_KEY)) throw new LiberError('choose_one_auth_mode');
 const localModule = localPath ? await import('./local.js') : undefined;
 const local = localModule?.openLocal(localPath!);
@@ -61,6 +88,25 @@ async function result(request: Promise<Record<string, unknown>>) {
 
 serveStdio(() => {
   const server = new McpServer({ name: 'liber', version: '0.1.0' });
+  if (personal && personalModule) {
+    const tools = personalModule.personalTools;
+    const descriptions: Record<keyof typeof tools, string> = {
+      list_networks: 'Check configured personal networks, native assets, recovery and spending permissions before use.',
+      create_wallet: 'Create one encrypted personal wallet per enabled network. Reuse operation_id. Owner backs up in a private terminal, never in chat.',
+      list_wallets: 'List personal receive addresses and backup status. Do not fund before owner backup.',
+      get_wallet: 'Read the personal receive address and finalized native balance in wei.',
+      check_transfer: 'Check a native incoming transaction by hash and expected wei. Only exact is finalized and matched. Deduplicate before fulfillment.',
+      prepare_payment: 'Preview a native transfer in wei. Show network, addresses, amount, fee, total, expiry and confirmation digest to owner.',
+      execute_payment: 'Broadcast once after independent owner approval. Never create approval files. On timeout use get_payment with the same ID.',
+      get_payment: 'Check original transfer and canonical finality. Do not retry unknown transfers.',
+    };
+    for (const name of Object.keys(tools) as (keyof typeof tools)[]) {
+      server.registerTool(name, { description: descriptions[name], inputSchema: tools[name],
+        annotations: { readOnlyHint: name.startsWith('list_') || name === 'get_wallet' || name === 'check_transfer', destructiveHint: name === 'execute_payment', openWorldHint: true } },
+      (input: unknown) => result(personal.run(name, input)));
+    }
+    return server;
+  }
   if (local && localModule) {
     const tools = localModule.localTools;
     for (const name of Object.keys(tools) as (keyof typeof tools)[]) {
@@ -72,13 +118,13 @@ serveStdio(() => {
   }
   if (agentMode) {
     const descriptions: Record<CommerceAction, string> = {
-      list_networks: 'List supported managed networks, native assets and spending switch.',
+      list_networks: 'Check managed network and asset pairs first. Only enabled actions are available. Managed recovery is operator-only; no seed is returned.',
       list_merchants: 'List merchant IDs accessible to this agent.',
       list_projects: 'List own and delegated finance projects, optionally by merchant.',
       get_project: 'Read public project configuration. Delegation requires finance:read.',
       create_project: 'Create a project owned by this agent. Reuse operation_id for retries.',
       update_project_settings: 'Preview invoice currencies, networks or approved webhook changes. Show diff before resubmitting with confirm.',
-      create_wallet: 'Create a custodial BSC wallet for the project owner. Requires ownership or settings:update.',
+      create_wallet: 'Check list_networks first. Create a managed BSC/BNB wallet only when create_wallet_enabled. Requires ownership or settings:update. No seed export.',
       list_wallets: 'List project addresses and cached balances without provisioning.',
       get_wallet: 'Read BNB balance in wei and last 100 agent payment operations for a managed address.',
       create_invoice: 'Issue an invoice. Use one stable operation_id per order. Delegation requires invoice:create.',

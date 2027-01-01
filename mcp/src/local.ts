@@ -19,6 +19,7 @@ const blockSchema = z.object({ number: quantity, hash, parentHash: hash, timesta
   transactions: z.array(z.object({ hash, to: z.string().nullable(), value: quantity })) });
 const projectInput = { project_id: identifier };
 export const localTools = {
+  list_networks: z.strictObject({}),
   list_projects: z.strictObject({}),
   create_invoice: z.strictObject({ ...projectInput, order_id: z.string().regex(/^[\w-]{1,80}$/),
     amount_units: z.string().regex(/^[1-9]\d{0,29}$/), duration_minutes: z.int().min(1).max(1440) }),
@@ -114,6 +115,9 @@ export function openLocal(path: string) {
       'SELECT hash,amount_units,block FROM transfers WHERE invoice_id=? ORDER BY block').all(row.invoice_id) };
   }
   async function run(action: Action, raw: unknown) {
+    if (action === 'list_networks') return { networks: [{ network: 'BSC', asset: 'BNB', chain_id: 56, decimals: 18,
+      custody: 'watch_only', create_wallet_enabled: false, receive_enabled: true, invoice_enabled: true,
+      spending_enabled: false, recovery: 'external' }] };
     if (action === 'list_projects') return { projects: settings.projects.map(({ project_id, name }) => ({ project_id, name })) };
     if (action === 'get_invoice') {
       const input = localTools.get_invoice.parse(raw);

@@ -8,4 +8,6 @@ dist/
 *.key
 *.identity
 *.sqlite*
+personal.initialized
+*.allow
 *.local.json

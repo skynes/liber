@@ -95,7 +95,9 @@ const changes = z.object({ 'settings.agentCurrencies': z.array(symbol).optional(
   'settings.webhook': z.url().nullable().optional() });
 const commerceOutput = {
   list_networks: z.object({ networks: z.array(z.object({ ...network, chain_id: z.literal(56), decimals: z.literal(18),
-    spending_enabled: z.boolean(), custody: z.literal('managed') })) }),
+    create_wallet_enabled: z.boolean().default(false), receive_enabled: z.boolean().default(false),
+    invoice_enabled: z.boolean().default(false), spending_enabled: z.boolean(), custody: z.literal('managed'),
+    recovery: z.literal('operator_only').default('operator_only') })) }),
   list_merchants: z.object({ merchants: z.array(objectId), partial: z.boolean() }),
   list_projects: z.object({ projects: z.array(card), partial: z.boolean() }),
   get_project: card.extend({ settings }), create_project: card,

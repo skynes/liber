@@ -4,7 +4,7 @@ import { isAbsolute } from 'node:path';
 import { LiberAgent, LiberError } from '@skynes/liber';
 
 export function agentLogin(register = false, generate = false) {
-  if (process.env.LIBER_LOCAL_CONFIG !== undefined) throw new LiberError('cloud_disabled');
+  if (process.env.LIBER_LOCAL_CONFIG !== undefined || process.env.LIBER_PERSONAL_CONFIG !== undefined) throw new LiberError('cloud_disabled');
   const path = process.env.LIBER_AGENT_KEY_FILE;
   const passphrase = process.env.LIBER_AGENT_PASSPHRASE;
   if (!path || !isAbsolute(path) || !passphrase || passphrase.length < 16) {

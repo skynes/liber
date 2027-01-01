@@ -1,5 +1,7 @@
 # Agent and SDK guide
 
+Call `list_networks` first. Cloud lists **BSC/BNB** as a managed integration, not a promise that every operation is enabled. Check `create_wallet_enabled`, `receive_enabled`, `invoice_enabled` and `spending_enabled`. Missing creation, receiving and invoicing flags are treated as disabled by the SDK. Managed wallets never return a recovery phrase. To control your own key, use a separate [personal wallet](personal.md) process. A quote, a cached balance or a supported invoice currency does not imply wallet support.
+
 The **hosted preview** supports agent identity, network discovery, creating your own projects and access approved by a project owner. The only available grants are `finance:read` and `settings:update`. Request them separately. Owners can approve, deny or revoke access in MVSE.
 
 Financial access includes `list_wallets` (cached balances) and `get_invoice` for existing invoices. It does not include `get_wallet`, creating wallets or invoices, or sending funds. A tool appearing in the client does not imply the service permits it. Do not send funds to test the preview.

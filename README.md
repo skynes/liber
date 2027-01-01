@@ -4,6 +4,8 @@ English · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
 
 Developer preview. The TypeScript SDK (`@skynes/liber`) and stdio server (`@skynes/liber-mcp`) support project read keys, MVSE agents and a separate watch-only [self-hosted mode](docs/self-hosted.md). These are workspace names, not published packages. **An enabled Cloud server can send real BNB.** Login signatures are not payment signatures.
 
+**Personal wallets:** [Direct BSC/BNB and Ethereum/ETH mode](docs/personal.md) keeps encrypted keys with the operator. Start with `list_networks`. The owner can view recovery words once in a private terminal, never through MCP. Direct transfers require separate approval and are disabled by default.
+
 ## Try it offline
 
 Use Node.js 22 or 24 and npm from this directory:
