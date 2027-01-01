@@ -1,5 +1,7 @@
 # Agent and SDK guide
 
+The hosted preview starts in **own-project mode**: identity, network discovery, listing and creating your own projects, and reading their finances. Delegation, settings changes, managed wallets, invoicing and spending require a separately enabled deployment. A tool appearing in the client does not imply the service permits it. Do not send funds to test the preview.
+
 ## MVSE agent mode
 
 Requires the matching Liber and MVSE backends with Liber-specific login challenges. The offline demo does not register real accounts. Use **either** a project read key **or** an agent identity; configuring both is rejected.

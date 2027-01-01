@@ -15,7 +15,8 @@ test('install both release archives outside the workspace and initialize stdio',
   const run = (cwd, ...args) => execFileSync(process.execPath, [npm, ...args], { cwd, encoding: 'utf8' });
   const packs = JSON.parse(run(process.cwd(), 'pack', '--workspaces', '--ignore-scripts', '--pack-destination', folder, '--json'));
   assert.deepEqual(packs.map(pack => pack.name).sort(), ['@skynes/liber', '@skynes/liber-mcp']);
-  run(folder, 'install', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', '--no-package-lock', '--prefix', folder,
+  const cacheMode = process.env.GITHUB_ACTIONS === 'true' ? '--prefer-offline' : '--offline';
+  run(folder, 'install', '--ignore-scripts', cacheMode, '--no-audit', '--no-fund', '--no-package-lock', '--prefix', folder,
     ...packs.map(pack => join(folder, pack.filename)));
   for (const pack of packs) {
     const source = pack.name === '@skynes/liber' ? 'sdk/typescript' : 'mcp';
