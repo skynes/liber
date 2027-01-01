@@ -1,0 +1,50 @@
+# Liber — 为 AI 智能体配备钱包
+
+[English](README.md) · [Русский](README.ru.md) · 简体中文
+
+这是 TypeScript SDK（`@skynes/liber`）和 stdio MCP 服务器（`@skynes/liber-mcp`）的开发者预览版。以上名称指本地工作区中的包。可使用项目只读密钥、MVSE 智能体身份，或单独运行[自托管只读监控模式](docs/self-hosted.md)。**如果云端已启用支付，智能体可以发送真实的 BNB。** 登录签名不等于支付签名。
+
+## 离线演示
+
+使用 Node.js 22 或 24 和 npm，在仓库根目录执行：
+
+```sh
+npm ci
+npm test
+npm run demo
+```
+
+测试会构建两个包。安装完成后，演示无需联网或注册账户。它通过 stdio 启动服务器，仅在子进程中模拟 HTTP 响应。示例商店共有 25.01 USDT，其中冻结 5，可用 20.01。演示不提供实时行情。
+
+## 连接 MCP 客户端
+
+运行 `npm run build`，将配置中的路径替换为本机绝对路径。Windows 也可使用正斜杠。请直接启动 Node，以免 npm 的输出干扰 stdio 通信。
+
+```json
+{
+  "mcpServers": {
+    "liber": {
+      "command": "node",
+      "args": ["/absolute/path/to/liber/mcp/dist/index.js"]
+    }
+  }
+}
+```
+
+默认服务器会向 `https://liber.ws` 发送真实请求。查询项目财务时，请通过客户端的密钥管理器注入 `LIBER_READ_API_KEY`。务必使用单独的**只读密钥**，服务器无法判断密钥权限。不要在提示词或工具参数中输入凭据。服务器不会加载 `.env`，仅向 `/Project` 发送密钥，且不跟随重定向。
+
+| 工具 | 参数示例 | 结果 |
+| --- | --- | --- |
+| `get_project_finances` | `{"action":"withdrawals","status":"pending","limit":20}` | 单个项目的余额、交易、账单、提现或手续费 |
+| `check_invoice` | `{"invoice_id":"0123456789abcdef01234567"}` | 账单的公开状态，不能证明所有权 |
+| `get_rates` | `{"from":"USD","to":"EUR"}` | 单位汇率，不是可执行的报价 |
+| `convert_currency` | `{"from":"USD","to":"EUR","amount":"12.50"}` | 估算结果；`fetched_at` 是获取时间，而非市场报价时间 |
+| `swap_quote` | `fromChain`、`toChain`、`fromToken`、`toToken`、`fromAddress`、`fromAmount`，可选 `toAddress` | 仅返回 LI.FI 估价，不含交易数据。地址会发送给服务商。金额使用最小单位的整数字符串。 |
+
+## 智能体模式与 SDK
+
+请参阅[智能体与 SDK 指南](docs/agent.md)，了解身份注册、所有者授权、账单和支付。创建项目前请先调用 `list_projects`。有关配额及超时后的处理方式，请参阅[项目创建与重试](docs/projects.md)。
+
+## 许可证
+
+[MIT](LICENSE) 适用于本仓库的内容，不授予云服务访问权限。

@@ -1,0 +1,50 @@
+# Liber — Give your AI agent a wallet.
+
+English · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
+
+Developer preview. The TypeScript SDK (`@skynes/liber`) and stdio server (`@skynes/liber-mcp`) support project read keys, MVSE agents and a separate watch-only [self-hosted mode](docs/self-hosted.md). These are workspace names, not published packages. **An enabled Cloud server can send real BNB.** Login signatures are not payment signatures.
+
+## Try it offline
+
+Use Node.js 22 or 24 and npm from this directory:
+
+```sh
+npm ci
+npm test
+npm run demo
+```
+
+`npm test` builds both packages. The demo launches the compiled server over stdio and replaces HTTP in that child process with synthetic responses. It needs no account or network after installation. The example shop has 25.01 USDT total, 5 on hold and 20.01 available. The demo is not a live price source.
+
+## Connect an MCP host
+
+Run `npm run build`, then replace the absolute path in your host configuration. On Windows, forward slashes work in JSON. Launch Node directly: npm banners on stdout can break stdio.
+
+```json
+{
+  "mcpServers": {
+    "liber": {
+      "command": "node",
+      "args": ["/absolute/path/to/liber/mcp/dist/index.js"]
+    }
+  }
+}
+```
+
+The normal server makes live requests to `https://liber.ws`. For project finance only, inject `LIBER_READ_API_KEY` into the child process through the host's secret manager. Use a dedicated project **read-only** key, never a full API key. The server cannot distinguish their privileges. Do not paste credentials into prompts or tool arguments. No `.env` file is loaded. The key is only sent to `/Project`; redirects are disabled.
+
+| Tool | Example arguments | Result |
+| --- | --- | --- |
+| `get_project_finances` | `{"action":"withdrawals","status":"pending","limit":20}` | One project's balance, transactions, invoices, withdrawals or fees |
+| `check_invoice` | `{"invoice_id":"0123456789abcdef01234567"}` | Public invoice status, not proof of ownership |
+| `get_rates` | `{"from":"USD","to":"EUR"}` | Value of one unit, not an executable price |
+| `convert_currency` | `{"from":"USD","to":"EUR","amount":"12.50"}` | Indicative conversion; `fetched_at` is not a market timestamp |
+| `swap_quote` | `fromChain`, `toChain`, `fromToken`, `toToken`, `fromAddress`, `fromAmount`, optional `toAddress` | LI.FI estimate only, without transaction payloads. Addresses are shared with the provider. Use integer strings in base units. |
+
+## Agent mode and SDK
+
+Read the [agent and SDK guide](docs/agent.md) for identity setup, owner consent, invoices and payments. Start with `list_projects` before creating a project. See [project creation and retries](docs/projects.md) for quotas and recovery after a timeout.
+
+## License
+
+[MIT](LICENSE) covers this repository. It does not grant access to hosted services.

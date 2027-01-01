@@ -1,0 +1,17 @@
+{
+  "name": "liber-workspace",
+  "private": true,
+  "workspaces": ["sdk/typescript", "mcp"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "check:packages": "node --test test/package.test.mjs",
+    "build": "npm run build -w @skynes/liber && npm run build -w @skynes/liber-mcp",
+    "test": "npm run build && node --test test/agent.test.mjs test/sdk.test.mjs test/stdio.test.mjs test/local.test.mjs",
+    "demo": "node examples/demo.mjs"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.9.3"
+  }
+}

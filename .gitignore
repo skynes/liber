@@ -1,0 +1,11 @@
+node_modules/
+dist/
+*.tgz
+.env*
+*.log
+.npmrc
+*.pem
+*.key
+*.identity
+*.sqlite*
+*.local.json

@@ -1,0 +1,14 @@
+{
+  "name": "@skynes/liber-mcp",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": { "liber-mcp": "dist/index.js", "liber-agent": "dist/register.js" },
+  "files": ["dist"],
+  "engines": { "node": ">=22" },
+  "scripts": { "build": "tsc -p ." },
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.6.0",
+    "@skynes/liber": "0.1.0",
+    "zod": "^4.3.0"
+  }
+}

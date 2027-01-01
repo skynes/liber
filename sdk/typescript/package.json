@@ -1,0 +1,11 @@
+{
+  "name": "@skynes/liber",
+  "version": "0.1.0",
+  "type": "module",
+  "exports": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": ["dist"],
+  "engines": { "node": ">=22" },
+  "scripts": { "build": "tsc -p ." },
+  "dependencies": { "zod": "^4.3.0" }
+}
