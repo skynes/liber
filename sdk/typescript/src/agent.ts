@@ -9,7 +9,7 @@ const liber = 'https://liber.ws/v1/liber/agent';
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
 const address = z.string().regex(/^[a-zA-Z0-9:_-]{3,128}$/);
 const symbol = z.string().regex(/^[A-Z0-9_-]{1,24}$/);
-const scope = z.enum(['finance:read', 'invoice:create', 'settings:update', 'spend']);
+const scope = z.enum(['finance:read', 'invoice:create', 'settings:update', 'project:create', 'spend']);
 const spending = {
   wallet: address.optional(), network: symbol.optional(), asset: symbol.optional(),
   recipients: z.array(address).min(1).max(10).optional(),
@@ -22,8 +22,10 @@ export const grantInput = z.strictObject({
 export const grantId = z.strictObject({ grant_id: z.uuidv4() });
 export const ownInput = z.strictObject({ project_id: objectId, query: financeInput });
 export const delegatedInput = ownInput.extend(grantId.shape);
+const controlMode = z.enum(['auto', 'manual', 'full']);
 const grant = z.object({ ...grantInput.shape, ...grantId.shape, agent: z.string(), fingerprint: z.string(),
-  name: z.string(), status: z.enum(['pending', 'active', 'denied', 'expired', 'revoked', 'consumed']),
+  mode: controlMode.default('manual'), parent: z.uuidv4().optional(),
+  name: z.string(), status: z.enum(['pending', 'active', 'denied', 'expired', 'revoked', 'consumed', 'executing']),
   expires_at: z.iso.datetime(), remaining_units: z.string().optional() });
 const profile = z.object({ agent: z.string(), account_id: objectId, fingerprint: z.string(), name: z.string(),
   expires_at: z.iso.datetime() });
@@ -58,7 +60,8 @@ export const commerceTools = {
   list_merchants: z.strictObject({}),
   list_projects: z.strictObject({ merchant_id: objectId.optional() }),
   get_project: z.strictObject(project),
-  create_project: z.strictObject({ ...operation, name: z.string().trim().min(1).max(80) }),
+  create_project: z.strictObject({ ...operation, name: z.string().trim().min(1).max(80), project_id: objectId.optional(),
+    grant_id: z.uuidv4().optional() }).refine(value => Boolean(value.project_id) === Boolean(value.grant_id)),
   update_project_settings: z.strictObject({ ...project, currencies: z.array(z.enum(['USD', 'EUR', 'USDT', 'BNB'])).optional(),
     networks: z.array(z.literal('BSC')).max(1).optional(), webhook: z.url().nullable().optional(),
     confirm: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
@@ -85,14 +88,18 @@ const terms = z.object({ ...operation, ...network, project_id: objectId, kind: z
 const state = { state: z.enum(['prepared', 'reserving', 'review', 'unknown', 'submitted', 'completed', 'failed', 'denied', 'revoked', 'expired']),
   hash: z.string().regex(/^0x[a-f0-9]{64}$/).optional() };
 const payment = terms.extend({ ...state, confirm: z.string().regex(/^[a-f0-9]{48}$/), expires_at: z.iso.datetime(),
-  approval_id: z.uuidv4().optional(), authorization_url: z.url().optional() }).refine(value => {
+  mode: controlMode.optional(), approval_id: z.uuidv4().optional(), authorization_url: z.url().optional() }).refine(value => {
   if (BigInt(value.amount_units) + BigInt(value.fee_units) !== BigInt(value.total_units)) return false;
   if (value.kind === 'transfer') return !value.authorization_url && !value.approval_id;
+  if (!value.authorization_url && !value.approval_id) return value.mode === 'auto' || value.mode === 'full';
   return value.approval_id && value.authorization_url === `https://mvse.ws/wc?liber_access=${value.approval_id}&methods=email%2Cgoogle%2Capple`;
 });
 const settings = z.object({ currencies: z.array(symbol), networks: z.array(symbol), webhook: z.literal('configured').nullable() });
 const changes = z.object({ 'settings.agentCurrencies': z.array(symbol).optional(), 'settings.agentNetworks': z.array(symbol).optional(),
   'settings.webhook': z.url().nullable().optional() });
+const approval = z.strictObject({ approval_required: z.literal(true), approval_id: z.uuidv4(),
+  authorization_url: z.url(), expires_at: z.iso.datetime() }).refine(value =>
+  value.authorization_url === `https://mvse.ws/wc?liber_access=${value.approval_id}&methods=email%2Cgoogle%2Capple`);
 const commerceOutput = {
   list_networks: z.object({ networks: z.array(z.object({ ...network, chain_id: z.literal(56), decimals: z.literal(18),
     create_wallet_enabled: z.boolean().default(false), receive_enabled: z.boolean().default(false),
@@ -100,14 +107,14 @@ const commerceOutput = {
     recovery: z.literal('operator_only').default('operator_only') })) }),
   list_merchants: z.object({ merchants: z.array(objectId), partial: z.boolean() }),
   list_projects: z.object({ projects: z.array(card), partial: z.boolean() }),
-  get_project: card.extend({ settings }), create_project: card,
-  update_project_settings: z.union([z.object({ applied: z.literal(true), changes }), z.object({ before: settings, changes, confirm: z.string() })]),
-  create_wallet: z.object({ ...managed, project_id: objectId }),
+  get_project: card.extend({ settings }), create_project: z.union([approval, card]),
+  update_project_settings: z.union([approval, z.object({ applied: z.literal(true), changes }), z.object({ before: settings, changes, confirm: z.string() })]),
+  create_wallet: z.union([approval, z.object({ ...managed, project_id: objectId })]),
   list_wallets: z.object({ owner: objectId, wallets: z.array(z.object({ address: z.string(), asset: z.string(),
     network: z.string(), cached_balance: z.string() })) }),
   get_wallet: z.object({ ...managed, balance_units: units, history: z.array(z.object({ terms, ...state })) }),
-  create_invoice: z.object({ ...network, invoice_id: objectId, address: bsc, amount_units: units, order_id: z.string(),
-    expires_at: z.iso.datetime(), url: z.url() }).refine(value => value.url === `https://liber.ws/${value.invoice_id}`),
+  create_invoice: z.union([approval, z.object({ ...network, invoice_id: objectId, address: bsc, amount_units: units, order_id: z.string(),
+    expires_at: z.iso.datetime(), url: z.url() }).refine(value => value.url === `https://liber.ws/${value.invoice_id}`)]),
   get_invoice: z.object({ project_id: objectId, id: objectId, status: z.string(), status_code: z.int(), amount: z.string().nullable(),
     currency: z.string(), external_tag: z.string().nullable(), paid_amount: z.string().nullable(), paid_currency: z.string().nullable(),
     credited: z.string().nullable(), fee: z.string().nullable(), tx_hash: z.string().nullable(), webhook: z.string().nullable(),
@@ -157,6 +164,7 @@ export class LiberAgent {
     const result = await request(commerceOutput[action], `${liber}/${action}`, 'POST', data, this.#token);
     if (!result || typeof result !== 'object') throw new LiberError('invalid_response');
     for (const key of ['project_id', 'invoice_id', 'operation_id', 'order_id', 'recipient', 'amount_units', 'wallet', 'kind'] as const) {
+      if (action === 'create_project' && key === 'project_id') continue;
       const field = key === 'invoice_id' ? 'id' : key === 'wallet' && action === 'get_wallet' ? 'address' : key;
       if (key in data && field in result && Reflect.get(data, key) !== Reflect.get(result, field)) throw new LiberError('invalid_response');
     }

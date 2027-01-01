@@ -45,7 +45,7 @@ The normal server makes live requests to `https://liber.ws`. For project finance
 
 ## Agent mode and SDK
 
-In Liber Cloud, agents can create projects, managed BSC wallets and invoices for native BNB. Check `list_networks` before each operation. **Spending is off by default for each agent.** Own transfers require an explicit account budget. Delegated withdrawals require a wallet-specific grant, approved recipients, a budget including gas and owner approval in MVSE for each payment. Managed wallets never return a recovery phrase. Use [personal mode](docs/personal.md) for direct control.
+In Liber Cloud, agents can create projects, managed BSC wallets and invoices for native BNB. Check `list_networks` first. Owners can change [delegated access](docs/agent.md) in MVSE: **Auto** (default) allows basic actions and bounded repeats after approval, **Manual** asks before each change or payment, and **Full Access** allows all supported project operations, including unlimited withdrawals to new recipients. Agent-owned transfers still require an account budget. Managed wallets never return a recovery phrase. Use [personal mode](docs/personal.md) for direct control.
 
 Read the [agent and SDK guide](docs/agent.md) for identity setup, owner consent, invoices and payments. Start with `list_projects` before creating a project. See [project creation and retries](docs/projects.md) for quotas and recovery after a timeout.
 

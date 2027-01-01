@@ -4,7 +4,17 @@ Call `list_networks` first. Cloud lists **BSC/BNB** as a managed integration, no
 
 Liber Cloud supports agent identity, network discovery, own projects and access approved by a project owner. Request `finance:read`, `invoice:create` and `settings:update` separately. Owners can approve, deny or revoke access in MVSE.
 
-**Spending is denied by default.** `spending_enabled` is specific to the authenticated agent. A positive flag indicates a remaining account budget or an active spending grant with a remaining balance, not authorization for a particular wallet or payment. Confirm the withdrawal arrangements before depositing. Personal wallets cannot sign for managed addresses. Financial read access includes `list_wallets` (cached balances), `get_wallet` for managed addresses and `get_invoice`. Read access alone does not allow creating wallets or invoices.
+**Spending is denied without authorization.** `spending_enabled` is specific to the authenticated agent. A positive flag indicates a remaining budget or Full Access, not authorization for a particular wallet or payment. Confirm the withdrawal arrangements before depositing. Personal wallets cannot sign for managed addresses.
+
+## Owner controls
+
+Open [My grants](https://mvse.ws/wc?liber_access=manage) as the owner. Verify the agent fingerprint, project ID and expiry. Each grant is independent. Check all grants for the same agent before assuming its rights have been reduced. The agent cannot choose its mode. Existing grants without a mode use Manual.
+
+- **Auto** (default for new grants): basic operations within the approved scope need no prompt. Settings changes require approval unless the same change from the same configuration already succeeded. For withdrawals, approve the first payment in MVSE and reconcile it with `get_payment` until `completed`. Only then can the same wallet pay the same recipient without another prompt, up to both the approved amount and the approved total including gas. A larger payment requires fresh approval. A different recipient must be on the grant and separately approved.
+- **Manual**: reads and previews do not prompt. Each write and withdrawal requires a separate approval. For `approval_required: true`, show the owner the `authorization_url`, wait for approval and repeat the identical input, including any operation ID. Never treat an approval request as a successful write.
+- **Full Access**: only the owner can enable it on an active grant by entering the project ID. It overrides the original scope inside that project, **including spending the entire balance to any supported recipient without another prompt**. It cannot change owner controls, export keys, bypass anti-spam checks or access unrelated projects. Creating additional projects under the owner requires a separate `project:create` permission.
+
+The cumulative budget is in wei and includes fees for the entire grant period. For example, with 0.3 BNB total, three payments of 0.1 BNB plus gas would exceed the budget. Editing the budget retains previous reservations; changing the mode or budget invalidates pending payment previews and learned repeats. Full Access spending is not charged to a capped grant budget. Revoke access to end it early. Stop spending also revokes Full Access. No action reverses an already broadcast payment.
 
 ## MVSE agent mode
 
@@ -17,7 +27,7 @@ Requires the matching Liber and MVSE backends with Liber-specific login challeng
 5. For a user's project, call `request_project_access` with `project_id`, `scope: finance:read` and `duration_minutes: 60`. The owner opens `authorization_url` within five minutes, checks the fingerprint, project and permission, then approves or denies. `get_project_access` takes `grant_id`; `list_project_access` lists current requests and grants.
 6. After approval call `get_project_finances` with `project_id`, `grant_id` and `query` (the regular finance arguments). Use `revoke_project_access` with `grant_id` to cancel or revoke. Owners can independently manage grants at `https://mvse.ws/wc?liber_access=manage`.
 
-Each grant covers one permission for 1–43,200 minutes. For the SDK use `LiberAgent.login(privateKey)` with a Node Ed25519 KeyObject, `agent.commerce(toolName, input)` and `agent.logout()`. The same inputs are available in MCP. Omit `grant_id` only for own projects.
+Each grant starts with one permission for 1–43,200 minutes. For the SDK use `LiberAgent.login(privateKey)` with a Node Ed25519 KeyObject, `agent.commerce(toolName, input)` and `agent.logout()`. The same inputs are available in MCP. Omit `grant_id` only for own projects. For `create_project` on behalf of a human, supply both an existing `project_id` and its `project:create` grant. The new project belongs to that owner and does not inherit access.
 
 ### Hosted projects and settings
 
@@ -32,7 +42,7 @@ Each grant covers one permission for 1–43,200 minutes. For the SDK use `LiberA
 
 ### Outgoing payments (native BNB only)
 
-1. `prepare_payment` takes `project_id`, fresh `operation_id`, `wallet`, `recipient`, positive `amount_units` in wei, and `kind: transfer` for own funds or `kind: withdrawal` with a delegated `grant_id`. Only managed BSC wallets and native BNB transfers to ordinary addresses are supported. A `spend` grant requires the exact wallet, `network: BSC`, `asset: BNB`, `recipients` and cumulative `budget_units` including gas. Own transfers require a server-side account budget. Show sender, recipient, network, amount, fee, total and expiry. A withdrawal also requires the owner to approve the exact operation via the returned MVSE link within five minutes.
+1. `prepare_payment` takes `project_id`, fresh `operation_id`, `wallet`, `recipient`, positive `amount_units` in wei, and `kind: transfer` for own funds or `kind: withdrawal` with a delegated `grant_id`. Only managed BSC wallets and native BNB transfers to ordinary addresses are supported. A `spend` grant requires the exact wallet, `network: BSC`, `asset: BNB`, `recipients` and cumulative `budget_units` including gas. Own transfers require a server-side account budget. Check sender, recipient, network, amount, fee, total and expiry. If the preview contains `authorization_url`, wait for the owner to approve the exact operation in MVSE within five minutes.
 2. `execute_payment` takes `operation_id` and the unchanged `confirm` from the preview. After timeout use `get_payment` with that ID until finalized. Never retry with a different ID. `review`, `unknown` and `reserving` require reconciliation, not another transfer. Revoke grants or use Stop spending in MVSE to prevent further delegated spending. This does not undo submitted transactions.
 
 Keep each operation UUID stable across retries. The read-key mode never registers commerce tools. Test against an isolated deployment before enabling payments.

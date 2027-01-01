@@ -75,7 +75,35 @@ test('spending requires a bounded policy and cannot be mixed with other scopes',
     wallet: 'wallet', recipients: ['recipient'], budget_units: '9007199254740993' };
   assert.ok(grantInput.safeParse(input).success);
   for (const change of [{ scope: 'finance:read' }, { budget_units: '0' }, { budget_units: '1.0' },
-    { recipients: [] }, { duration_minutes: 43201 }, { wallet: undefined }, { owner: 'other' }]) {
+    { recipients: [] }, { duration_minutes: 43201 }, { wallet: undefined }, { owner: 'other' }, { mode: 'full' }]) {
     assert.equal(grantInput.safeParse({ ...input, ...change }).success, false);
+  }
+});
+
+test('delegated operations validate owner approval links and fail closed on missing manual approvals', async context => {
+  const grant_id = '3285fe51-0913-4e6c-af9d-ec18ac9a8b43';
+  const operation_id = '3f30b5bb-ec54-4cc4-9d80-51534bcede11';
+  const authorization_url = `https://mvse.ws/wc?liber_access=${grant_id}&methods=email%2Cgoogle%2Capple`;
+  let reply = { approval_required: true, approval_id: grant_id, authorization_url, expires_at: message.expires_at };
+  context.mock.method(globalThis, 'fetch', async url => {
+    if (url === `${base}/start`) return challenge({});
+    if (url === `${base}/complete`) return Response.json({ status: 'authenticated', identity: { fingerprint },
+      access_token: 'mvse_at_private_fixture', access_token_expires_at: message.expires_at });
+    return Response.json(reply);
+  });
+  const agent = await LiberAgent.login(privateKey, { createAccount: true });
+  const input = { project_id, grant_id, operation_id, name: 'Shop' };
+  assert.equal((await agent.commerce('create_project', input)).approval_required, true);
+  reply.authorization_url = 'https://example.invalid/';
+  await assert.rejects(agent.commerce('create_project', input), /invalid_response/);
+  const terms = { project_id, operation_id, wallet: '0x' + 'aa'.repeat(20), recipient: '0x' + 'bb'.repeat(20),
+    kind: 'withdrawal', amount_units: '10' };
+  reply = { ...terms, mode: 'manual', state: 'prepared', expires_at: message.expires_at, network: 'BSC', asset: 'BNB',
+    confirm: 'a'.repeat(48), total_units: '20', fee_units: '10' };
+  const preview = () => agent.commerce('prepare_payment', { ...terms, grant_id });
+  await assert.rejects(preview(), /invalid_response/);
+  for (const mode of ['auto', 'full']) {
+    reply.mode = mode;
+    assert.equal((await preview()).mode, mode);
   }
 });
