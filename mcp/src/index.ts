@@ -124,14 +124,14 @@ serveStdio(() => {
       get_project: 'Read public project configuration. Delegation requires finance:read.',
       create_project: 'Create an agent-owned project, or supply both project_id and a project:create grant_id to create one for that owner. Reuse operation_id for retries.',
       update_project_settings: 'Preview invoice currencies, networks or approved webhook changes. Show diff before resubmitting with confirm.',
-      create_wallet: 'Check list_networks first. Create a managed BSC/BNB wallet only when create_wallet_enabled. Requires ownership or settings:update. No seed export.',
+      create_wallet: 'Check list_networks first. Create managed BSC/BNB or SOLANA/SOL (owned projects only) when create_wallet_enabled. No seed export.',
       list_wallets: 'List project addresses and cached balances without provisioning.',
-      get_wallet: 'Read BNB balance in wei and last 100 agent payment operations for a managed address.',
+      get_wallet: 'Read managed balance and history. include_usdt=true reads BEP-20 or canonical SPL USDT account. BSC: 18 decimals. SOL: 9, SPL USDT: 6.',
       create_invoice: 'Issue an invoice. Use one stable operation_id per order. Delegation requires invoice:create.',
       get_invoice: 'Read a project invoice and webhook state. Only status_code 100 means credited.',
-      prepare_payment: 'Preview BNB in wei. Withdrawal requires delegated access. If authorization_url is returned, wait for owner approval. Auto repeats and Full Access may proceed without a link.',
+      prepare_payment: 'BSC: BNB (default) or USDT, 18 decimals. SOLANA: explicit network and asset SOL (9) or USDT (6), recipient owner address, not token account. SOLANA and USDT require owned transfer; check usdt.spending_enabled for tokens. Show mint/contract, amount, native fee and maximum ATA rent separately. Wait for authorization_url approval if present.',
       execute_payment: 'Sends real funds. Verify recipient, fee, total and required approvals against the preview. On timeout check get_payment, never change operation_id.',
-      get_payment: 'Reconcile the original operation with the finalized BSC block. Unknown is NOT failure; never resend.',
+      get_payment: 'Reconcile against finalized BSC or Solana transaction. Unknown is NOT failure; never resend.',
     };
     for (const name of Object.keys(commerceTools) as CommerceAction[]) {
       const readOnlyHint = name.startsWith('list_') || name.startsWith('get_');

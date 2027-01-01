@@ -40,9 +40,33 @@ Each grant starts with one permission for 1–43,200 minutes. For the SDK use `L
 1. `create_wallet` takes `project_id`, `network: BSC`, `asset: BNB` and `operation_id`. It requires `settings:update` for a delegated project. `get_wallet` takes `project_id` and `wallet` and requires `finance:read` for live wei and agent payment history.
 2. `create_invoice` requires `invoice:create`, `project_id`, `operation_id`, unique `order_id`, `currency` (USD/EUR/USDT/BNB), decimal `amount` and optional `description`. It returns a dedicated BSC address, a fixed BNB amount in wei, expiry and URL. Pay exactly once within 38 minutes. `get_invoice` requires `finance:read`, `project_id` and `invoice_id`. Only `status_code: 100` means credited. Under/overpayments need review. Verify webhook HMAC-SHA256 over raw bytes with the operator-provisioned secret; deduplicate the payment ID in the same transaction as order fulfillment.
 
-### Outgoing payments (native BNB only)
+### Solana
 
-1. `prepare_payment` takes `project_id`, fresh `operation_id`, `wallet`, `recipient`, positive `amount_units` in wei, and `kind: transfer` for own funds or `kind: withdrawal` with a delegated `grant_id`. Only managed BSC wallets and native BNB transfers to ordinary addresses are supported. A `spend` grant requires the exact wallet, `network: BSC`, `asset: BNB`, `recipients` and cumulative `budget_units` including gas. Own transfers require a server-side account budget. Check sender, recipient, network, amount, fee, total and expiry. If the preview contains `authorization_url`, wait for the owner to approve the exact operation in MVSE within five minutes.
+Use the updated Cloud SDK/MCP. `list_networks` automatically requests Solana support (`X-Liber-Solana: 1` for raw HTTP clients). Select `network: SOLANA` by name. If absent or disabled, stop. This is mainnet only, not personal or watch-only mode. No delegated creation, delegated spending, swaps or Solana invoices.
+
+1. With `create_wallet_enabled`, call `create_wallet` with your own `project_id`, a new UUID v4 `operation_id`, `network: SOLANA` and `asset: SOL`. Reuse that ID on retry. Keep the returned address case-sensitive. Never request private keys.
+2. `get_wallet` with `project_id`, `wallet` and `include_usdt: true` returns lamports (`balance_units`, 9 decimals) and the canonical associated USDT token account (`usdt.account`, `usdt.balance_units`, 6 decimals). Other token accounts are not summed. A missing account reads as zero. Use the owner address to receive funds from wallets supporting SPL transfers.
+3. Require `spending_enabled` and, for tokens, `usdt.spending_enabled`. Example `prepare_payment` arguments for **1 USDT**, replacing both address placeholders and the IDs:
+
+```json
+{
+  "project_id": "<project ID>", "operation_id": "<fresh UUID v4>",
+  "network": "SOLANA", "asset": "USDT", "kind": "transfer",
+  "wallet": "<managed owner address>", "recipient": "<recipient owner address>",
+  "amount_units": "1000000"
+}
+```
+
+4. Check the recipient is an ordinary wallet, not an ATA, PDA, program or exchange requiring a custom memo. Verify mint `Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB`. Show token `total_units` separately from SOL costs: `fee_units` plus up to `rent_units` lamports for creating the recipient ATA. For native SOL set `asset: SOL`; `1000000000` lamports is 1 SOL, `total_units` includes the fee. Never reuse BSC's 18-decimal amounts.
+5. After approval, call `execute_payment` with the same `operation_id` and the preview's `confirm` before expiry. A changed fee or rent invalidates the quote. Check `get_payment` with that ID until finalized. A timeout, `submitted`, `review` or `unknown` is not permission to send again. Escalate unresolved operations to the operator. Never retry with a different ID while a payment might have been submitted.
+
+### Outgoing payments (BSC)
+
+For **USDT BEP-20** use the same managed BSC wallet, `kind: transfer`, `asset: USDT`, no grant. Require `list_networks` → `usdt.spending_enabled` and contract `0x55d398326f99059ff775485246999027b3197955`. Read `get_wallet` with `include_usdt: true`: `usdt.balance_units` and native `balance_units` both use 18 decimals. `amount_units` and `total_units` are the same token amount; `fee_units` is a separate **maximum** in BNB wei. Show both and the contract before approval. Never fall back to BNB. Delegated USDT and token invoices are not supported. Use `execute_payment` and `get_payment` as described below for both assets.
+
+For **native BNB** (default):
+
+1. `prepare_payment` takes `project_id`, fresh `operation_id`, `wallet`, `recipient`, positive `amount_units` in wei, and `kind: transfer` for own funds or `kind: withdrawal` with a delegated `grant_id`. Both assets require managed BSC wallets and recipients without contract code. A `spend` grant requires the exact wallet, `network: BSC`, `asset: BNB`, `recipients` and cumulative `budget_units` including gas. Own transfers require a server-side account budget. Check sender, recipient, network, amount, fee, total and expiry. If the preview contains `authorization_url`, wait for the owner to approve the exact operation in MVSE within five minutes.
 2. `execute_payment` takes `operation_id` and the unchanged `confirm` from the preview. After timeout use `get_payment` with that ID until finalized. Never retry with a different ID. `review`, `unknown` and `reserving` require reconciliation, not another transfer. Revoke grants or use Stop spending in MVSE to prevent further delegated spending. This does not undo submitted transactions.
 
 Keep each operation UUID stable across retries. The read-key mode never registers commerce tools. Test against an isolated deployment before enabling payments.

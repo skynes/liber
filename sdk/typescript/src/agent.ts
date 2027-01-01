@@ -36,6 +36,7 @@ async function request<Schema extends z.ZodType>(schema: Schema, url: string, me
     const response = await fetch(url, {
       method, redirect: 'error', signal: AbortSignal.timeout(20000),
       headers: { Accept: 'application/json', 'Content-Type': 'application/json',
+        ...(url === `${liber}/list_networks` ? { 'X-Liber-Solana': '1' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body),
     });
     if (!response.ok) {
@@ -55,6 +56,9 @@ async function request<Schema extends z.ZodType>(schema: Schema, url: string, me
 const project = { project_id: objectId, grant_id: z.uuidv4().optional() };
 const operation = { operation_id: z.uuidv4() };
 const bsc = z.string().regex(/^0x[a-f0-9]{40}$/);
+const sol = z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/);
+const mint = z.literal('Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB');
+const chains = z.enum(['BSC', 'SOLANA']);
 export const commerceTools = {
   list_networks: z.strictObject({}),
   list_merchants: z.strictObject({}),
@@ -63,17 +67,22 @@ export const commerceTools = {
   create_project: z.strictObject({ ...operation, name: z.string().trim().min(1).max(80), project_id: objectId.optional(),
     grant_id: z.uuidv4().optional() }).refine(value => Boolean(value.project_id) === Boolean(value.grant_id)),
   update_project_settings: z.strictObject({ ...project, currencies: z.array(z.enum(['USD', 'EUR', 'USDT', 'BNB'])).optional(),
-    networks: z.array(z.literal('BSC')).max(1).optional(), webhook: z.url().nullable().optional(),
+    networks: z.array(chains).max(2).optional(), webhook: z.url().nullable().optional(),
     confirm: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
-  create_wallet: z.strictObject({ ...project, ...operation, network: z.literal('BSC'), asset: z.literal('BNB') }),
+  create_wallet: z.strictObject({ ...project, ...operation, network: chains, asset: z.enum(['BNB', 'SOL']) })
+    .refine(value => value.network === 'SOLANA' ? value.asset === 'SOL' && !value.grant_id : value.asset === 'BNB'),
   list_wallets: z.strictObject(project),
-  get_wallet: z.strictObject({ ...project, wallet: bsc }),
+  get_wallet: z.strictObject({ ...project, wallet: z.union([bsc, sol]), include_usdt: z.boolean().optional() }),
   create_invoice: z.strictObject({ ...project, ...operation, order_id: z.string().regex(/^[\w-]{1,80}$/),
     amount: z.string().regex(/^(?:0|[1-9]\d{0,7})(?:\.\d{1,6})?$/), currency: z.enum(['USD', 'EUR', 'USDT', 'BNB']),
     description: z.string().max(180).optional() }),
   get_invoice: z.strictObject({ ...project, invoice_id: objectId }),
-  prepare_payment: z.strictObject({ ...project, ...operation, kind: z.enum(['transfer', 'withdrawal']), wallet: bsc,
-    recipient: z.string().regex(/^0x[a-fA-F0-9]{40}$/), amount_units: z.string().regex(/^[1-9]\d{0,28}$/) }),
+  prepare_payment: z.strictObject({ ...project, ...operation, kind: z.enum(['transfer', 'withdrawal']), wallet: z.union([bsc, sol]),
+    network: chains.optional(), asset: z.enum(['BNB', 'USDT', 'SOL']).optional(),
+    recipient: z.union([z.string().regex(/^0x[a-fA-F0-9]{40}$/), sol]), amount_units: z.string().regex(/^[1-9]\d{0,28}$/) })
+    .refine(value => value.network === 'SOLANA' ? sol.safeParse(value.wallet).success && sol.safeParse(value.recipient).success &&
+      value.kind === 'transfer' && !value.grant_id && (value.asset === 'SOL' || value.asset === 'USDT') &&
+      BigInt(value.amount_units) < 2n ** 64n : value.wallet.startsWith('0x') && value.recipient.startsWith('0x') && value.asset !== 'SOL'),
   execute_payment: z.strictObject({ ...operation, confirm: z.string().regex(/^[a-f0-9]{48}$/) }),
   get_payment: z.strictObject(operation),
 };
@@ -83,17 +92,33 @@ const card = z.object({ project_id: objectId, merchant_id: objectId, name: z.str
 const network = { network: z.literal('BSC'), asset: z.literal('BNB') };
 const managed = { ...network, owner: objectId, address: bsc };
 const units = z.string().regex(/^\d+$/);
-const terms = z.object({ ...operation, ...network, project_id: objectId, kind: z.enum(['transfer', 'withdrawal']),
+const usdt = { contract: z.literal('0x55d398326f99059ff775485246999027b3197955'), decimals: z.literal(18) };
+const terms = z.object({ ...operation, ...network, asset: z.enum(['BNB', 'USDT']), project_id: objectId, kind: z.enum(['transfer', 'withdrawal']),
+  contract: usdt.contract.optional(), decimals: usdt.decimals.optional(), fee_asset: z.literal('BNB').optional(),
   wallet: bsc, recipient: z.string().regex(/^0x[a-fA-F0-9]{40}$/), amount_units: units, fee_units: units, total_units: units });
 const state = { state: z.enum(['prepared', 'reserving', 'review', 'unknown', 'submitted', 'completed', 'failed', 'denied', 'revoked', 'expired']),
   hash: z.string().regex(/^0x[a-f0-9]{64}$/).optional() };
-const payment = terms.extend({ ...state, confirm: z.string().regex(/^[a-f0-9]{48}$/), expires_at: z.iso.datetime(),
+const bscPayment = terms.extend({ ...state, confirm: z.string().regex(/^[a-f0-9]{48}$/), expires_at: z.iso.datetime(),
   mode: controlMode.optional(), approval_id: z.uuidv4().optional(), authorization_url: z.url().optional() }).refine(value => {
-  if (BigInt(value.amount_units) + BigInt(value.fee_units) !== BigInt(value.total_units)) return false;
+  if (value.asset === 'USDT') {
+    if (!value.contract || value.decimals !== 18 || value.fee_asset !== 'BNB' || value.kind !== 'transfer' ||
+        value.amount_units !== value.total_units || BigInt(value.fee_units) === 0n) return false;
+  } else if (value.contract || BigInt(value.amount_units) + BigInt(value.fee_units) !== BigInt(value.total_units)) return false;
   if (value.kind === 'transfer') return !value.authorization_url && !value.approval_id;
   if (!value.authorization_url && !value.approval_id) return value.mode === 'auto' || value.mode === 'full';
   return value.approval_id && value.authorization_url === `https://mvse.ws/wc?liber_access=${value.approval_id}&methods=email%2Cgoogle%2Capple`;
 });
+const solManaged = { network: z.literal('SOLANA'), asset: z.literal('SOL'), owner: objectId, address: sol };
+const solState = { state: state.state, hash: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/).optional() };
+const solTerms = z.object({ ...operation, project_id: objectId, network: z.literal('SOLANA'), kind: z.literal('transfer'),
+  asset: z.enum(['SOL', 'USDT']), wallet: sol, recipient: sol, amount_units: units, total_units: units, fee_units: units,
+  fee_asset: z.literal('SOL'), rent_units: units, decimals: z.union([z.literal(6), z.literal(9)]), mint: mint.optional() });
+const solPayment = solTerms.extend({ ...solState, confirm: z.string().regex(/^[a-f0-9]{48}$/), expires_at: z.iso.datetime(),
+  approval_id: z.never().optional(), authorization_url: z.never().optional() }).refine(value =>
+  BigInt(value.fee_units) > 0n && BigInt(value.amount_units) > 0n && (value.asset === 'USDT'
+    ? value.decimals === 6 && value.mint && value.total_units === value.amount_units
+    : value.decimals === 9 && !value.mint && value.rent_units === '0' && BigInt(value.total_units) === BigInt(value.amount_units) + BigInt(value.fee_units)));
+const payment = z.union([bscPayment, solPayment]);
 const settings = z.object({ currencies: z.array(symbol), networks: z.array(symbol), webhook: z.literal('configured').nullable() });
 const changes = z.object({ 'settings.agentCurrencies': z.array(symbol).optional(), 'settings.agentNetworks': z.array(symbol).optional(),
   'settings.webhook': z.url().nullable().optional() });
@@ -101,18 +126,25 @@ const approval = z.strictObject({ approval_required: z.literal(true), approval_i
   authorization_url: z.url(), expires_at: z.iso.datetime() }).refine(value =>
   value.authorization_url === `https://mvse.ws/wc?liber_access=${value.approval_id}&methods=email%2Cgoogle%2Capple`);
 const commerceOutput = {
-  list_networks: z.object({ networks: z.array(z.object({ ...network, chain_id: z.literal(56), decimals: z.literal(18),
+  list_networks: z.object({ networks: z.array(z.union([z.object({ ...network, chain_id: z.literal(56), decimals: z.literal(18),
+    usdt: z.object({ ...usdt, fee_asset: z.literal('BNB'), spending_enabled: z.boolean() }).optional(),
     create_wallet_enabled: z.boolean().default(false), receive_enabled: z.boolean().default(false),
     invoice_enabled: z.boolean().default(false), spending_enabled: z.boolean(), custody: z.literal('managed'),
-    recovery: z.literal('operator_only').default('operator_only') })) }),
+    recovery: z.literal('operator_only').default('operator_only') }), z.object({ network: z.literal('SOLANA'), asset: z.literal('SOL'),
+    genesis: z.literal('5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d'), decimals: z.literal(9), custody: z.literal('managed'),
+    recovery: z.literal('operator_only').default('operator_only'), invoice_enabled: z.literal(false), create_wallet_enabled: z.boolean(),
+    receive_enabled: z.boolean(), spending_enabled: z.boolean(), usdt: z.object({ mint, decimals: z.literal(6), fee_asset: z.literal('SOL'), spending_enabled: z.boolean() }) })])) }),
   list_merchants: z.object({ merchants: z.array(objectId), partial: z.boolean() }),
   list_projects: z.object({ projects: z.array(card), partial: z.boolean() }),
   get_project: card.extend({ settings }), create_project: z.union([approval, card]),
   update_project_settings: z.union([approval, z.object({ applied: z.literal(true), changes }), z.object({ before: settings, changes, confirm: z.string() })]),
-  create_wallet: z.union([approval, z.object({ ...managed, project_id: objectId })]),
+  create_wallet: z.union([approval, z.object({ ...managed, project_id: objectId }), z.object({ ...solManaged, project_id: objectId })]),
   list_wallets: z.object({ owner: objectId, wallets: z.array(z.object({ address: z.string(), asset: z.string(),
     network: z.string(), cached_balance: z.string() })) }),
-  get_wallet: z.object({ ...managed, balance_units: units, history: z.array(z.object({ terms, ...state })) }),
+  get_wallet: z.union([z.object({ ...managed, balance_units: units, usdt: z.object({ ...usdt, balance_units: units }).optional(),
+    history: z.array(z.object({ terms, ...state })) }), z.object({ ...solManaged, balance_units: units,
+    usdt: z.object({ mint, decimals: z.literal(6), account: sol, balance_units: units }).optional(),
+    history: z.array(z.object({ terms: solTerms, ...solState })) })]),
   create_invoice: z.union([approval, z.object({ ...network, invoice_id: objectId, address: bsc, amount_units: units, order_id: z.string(),
     expires_at: z.iso.datetime(), url: z.url() }).refine(value => value.url === `https://liber.ws/${value.invoice_id}`)]),
   get_invoice: z.object({ project_id: objectId, id: objectId, status: z.string(), status_code: z.int(), amount: z.string().nullable(),
@@ -161,9 +193,12 @@ export class LiberAgent {
   async commerce<Action extends CommerceAction>(action: Action, input: z.input<typeof commerceTools[Action]>) {
     if (!Object.hasOwn(commerceTools, action)) throw new LiberError('invalid_action');
     const data = commerceTools[action].parse(input);
+    if (action === 'prepare_payment' && 'asset' in data && data.asset === 'USDT' &&
+        (!('kind' in data) || data.kind !== 'transfer' || 'grant_id' in data)) throw new LiberError('invalid_request');
     const result = await request(commerceOutput[action], `${liber}/${action}`, 'POST', data, this.#token);
     if (!result || typeof result !== 'object') throw new LiberError('invalid_response');
-    for (const key of ['project_id', 'invoice_id', 'operation_id', 'order_id', 'recipient', 'amount_units', 'wallet', 'kind'] as const) {
+    if (action === 'prepare_payment' && Reflect.get(result, 'asset') !== (Reflect.get(data, 'asset') ?? 'BNB')) throw new LiberError('invalid_response');
+    for (const key of ['project_id', 'invoice_id', 'operation_id', 'order_id', 'recipient', 'amount_units', 'wallet', 'kind', 'network', 'asset'] as const) {
       if (action === 'create_project' && key === 'project_id') continue;
       const field = key === 'invoice_id' ? 'id' : key === 'wallet' && action === 'get_wallet' ? 'address' : key;
       if (key in data && field in result && Reflect.get(data, key) !== Reflect.get(result, field)) throw new LiberError('invalid_response');

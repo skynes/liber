@@ -106,4 +106,40 @@ test('delegated operations validate owner approval links and fail closed on miss
     reply.mode = mode;
     assert.equal((await preview()).mode, mode);
   }
+  const token = { ...terms, kind: 'transfer', asset: 'USDT' };
+  const send = () => agent.commerce('prepare_payment', token);
+  reply = { ...reply, ...token, contract: '0x55d398326f99059ff775485246999027b3197955', decimals: 18, fee_asset: 'BNB', total_units: '10' };
+  assert.equal((await send()).asset, 'USDT');
+  for (const change of [{ contract: terms.wallet }, { fee_asset: 'USDT' }, { total_units: '20' }, { decimals: 6 }]) {
+    const original = reply;
+    reply = { ...reply, ...change };
+    await assert.rejects(send(), /invalid_response/);
+    reply = original;
+  }
+  await assert.rejects(preview(), /invalid_response/);
+});
+
+test('Solana requires an explicit asset and checks mint, decimals, network and native costs', async context => {
+  let reply;
+  context.mock.method(globalThis, 'fetch', async url => {
+    if (url === `${base}/start`) return challenge({});
+    if (url === `${base}/complete`) return Response.json({ status: 'authenticated', identity: { fingerprint },
+      access_token: 'mvse_at_private_fixture', access_token_expires_at: message.expires_at });
+    return Response.json(reply);
+  });
+  const agent = await LiberAgent.login(privateKey, { createAccount: true });
+  const input = { project_id, operation_id: '3f30b5bb-ec54-4cc4-9d80-51534bcede11', network: 'SOLANA', kind: 'transfer',
+    asset: 'USDT', wallet: 'A'.repeat(44), recipient: 'B'.repeat(44), amount_units: '1000000' };
+  const original = { ...input, state: 'prepared', expires_at: message.expires_at, fee_units: '5000', fee_asset: 'SOL',
+    confirm: 'a'.repeat(48), rent_units: '2039280', decimals: 6, total_units: '1000000', mint: 'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB' };
+  reply = original;
+  const prepare = changes => agent.commerce('prepare_payment', { ...input, ...changes });
+  assert.deepEqual(await prepare(), original);
+  for (const change of [{ network: undefined }, { asset: undefined }, { asset: 'BNB' }, { kind: 'withdrawal' },
+    { grant_id: input.operation_id }, { amount_units: '18446744073709551616' }]) await assert.rejects(prepare(change));
+  for (const change of [{ mint: input.wallet }, { network: 'BSC' }, { decimals: 18 }, { fee_asset: 'USDT' },
+    { total_units: '1005000' }, { recipient: input.wallet }, { rent_units: undefined }]) {
+    reply = { ...original, ...change };
+    await assert.rejects(prepare(), /invalid_response/);
+  }
 });

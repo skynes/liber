@@ -1,8 +1,10 @@
 # Liber — 为 AI 智能体配备钱包
 
+**[托管 Solana 钱包](docs/agent.md#solana)：** 创建地址，查看 SOL 和 SPL USDT 余额，在额度内预览并发送自有项目的转账。网络手续费和创建收款方代币账户的费用以 SOL 支付。请先调用 `list_networks`。
+
 [English](README.md) · [Русский](README.ru.md) · 简体中文
 
-这是 TypeScript SDK（`@skynes/liber`）和 stdio MCP 服务器（`@skynes/liber-mcp`）的开发者预览版。以上名称指本地工作区中的包。可使用项目只读密钥、MVSE 智能体身份，或单独运行[自托管只读监控模式](docs/self-hosted.md)。**如果云端已启用支付，智能体可以发送真实的 BNB。** 登录签名不等于支付签名。
+这是 TypeScript SDK（`@skynes/liber`）和 stdio MCP 服务器（`@skynes/liber-mcp`）的开发者预览版。以上名称指本地工作区中的包。可使用项目只读密钥、MVSE 智能体身份，或单独运行[自托管只读监控模式](docs/self-hosted.md)。**如果云端已启用支付，智能体可以发送真实的 BNB，也可在单独限额内从自有钱包发送 BEP-20 USDT。手续费以 BNB 支付。** 登录签名不等于支付签名。
 
 **个人钱包：** [BSC/BNB 和以太坊 ETH 直连模式](docs/personal.md)将加密密钥保存在所有者的设备上。请先调用 `list_networks`。助记词仅向所有者在私密终端中显示一次，不通过 MCP 返回。转账默认关闭，每笔都需单独批准。
 

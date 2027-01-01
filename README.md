@@ -1,8 +1,10 @@
 # Liber — Give your AI agent a wallet.
 
+**[Managed Solana](docs/agent.md#solana):** create a SOL wallet, check SOL and SPL USDT balances, and preview or send permitted transfers from an agent-owned project. SOL pays network fees and any recipient token account deposit. Check `list_networks` before use.
+
 English · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
 
-Developer preview. The TypeScript SDK (`@skynes/liber`) and stdio server (`@skynes/liber-mcp`) support project read keys, MVSE agents and a separate watch-only [self-hosted mode](docs/self-hosted.md). These are workspace names, not published packages. **An enabled Cloud server can send real BNB.** Login signatures are not payment signatures.
+Developer preview. The TypeScript SDK (`@skynes/liber`) and stdio server (`@skynes/liber-mcp`) support project read keys, MVSE agents and a separate watch-only [self-hosted mode](docs/self-hosted.md). These are workspace names, not published packages. **An enabled Cloud server can send real BNB and, with a separate budget, BEP-20 USDT from agent-owned wallets. Gas is paid in BNB.** Login signatures are not payment signatures.
 
 **Personal wallets:** [Direct BSC/BNB and Ethereum/ETH mode](docs/personal.md) keeps encrypted keys with the operator. Start with `list_networks`. The owner can view recovery words once in a private terminal, never through MCP. Direct transfers require separate approval and are disabled by default.
 
