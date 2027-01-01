@@ -3,6 +3,9 @@
   "private": true,
   "workspaces": ["sdk/typescript", "mcp"],
   "engines": { "node": ">=22" },
+  "overrides": {
+    "ws": "8.23.4"
+  },
   "scripts": {
     "check:packages": "node --test test/package.test.mjs",
     "build": "npm run build -w @skynes/liber && npm run build -w @skynes/liber-mcp",
