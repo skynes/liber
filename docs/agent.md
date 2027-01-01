@@ -2,9 +2,9 @@
 
 Call `list_networks` first. Cloud lists **BSC/BNB** as a managed integration, not a promise that every operation is enabled. Check `create_wallet_enabled`, `receive_enabled`, `invoice_enabled` and `spending_enabled`. Missing creation, receiving and invoicing flags are treated as disabled by the SDK. Managed wallets never return a recovery phrase. To control your own key, use a separate [personal wallet](personal.md) process. A quote, a cached balance or a supported invoice currency does not imply wallet support.
 
-The **hosted preview** supports agent identity, network discovery, creating your own projects and access approved by a project owner. The only available grants are `finance:read` and `settings:update`. Request them separately. Owners can approve, deny or revoke access in MVSE.
+Liber Cloud supports agent identity, network discovery, own projects and access approved by a project owner. Request `finance:read`, `invoice:create` and `settings:update` separately. Owners can approve, deny or revoke access in MVSE.
 
-Financial access includes `list_wallets` (cached balances) and `get_invoice` for existing invoices. It does not include `get_wallet`, creating wallets or invoices, or sending funds. A tool appearing in the client does not imply the service permits it. Do not send funds to test the preview.
+**Hosted managed wallets are receive-only. Transfers and withdrawals are disabled.** Do not deposit funds that you need to move yourself. Personal wallets cannot sign for managed addresses. Financial read access includes `list_wallets` (cached balances), `get_wallet` for managed addresses and `get_invoice`. Read access alone does not allow creating wallets or invoices.
 
 ## MVSE agent mode
 
@@ -25,12 +25,15 @@ Each grant covers one permission for 1–43,200 minutes. For the SDK use `LiberA
 2. `update_project_settings` takes `project_id` and invoice `currencies`, `networks` or `webhook`. Use `settings:update` for a delegated project. Show the proposed changes and repeat with the returned `confirm` only after approval. Both setting and removing a webhook (`null`) require an operator-approved URL and a preconfigured secret of at least 32 characters. Never pass the secret through MCP. Owners, secrets and withdrawal destinations cannot be changed.
 3. With `finance:read`, use `list_wallets` with `project_id` or `get_invoice` with `project_id` and `invoice_id`. Only `status_code: 100` means credited.
 
-### Managed operations (disabled in the hosted preview)
+### Managed receiving
 
 1. `create_wallet` takes `project_id`, `network: BSC`, `asset: BNB` and `operation_id`. It requires `settings:update` for a delegated project. `get_wallet` takes `project_id` and `wallet` and requires `finance:read` for live wei and agent payment history.
 2. `create_invoice` requires `invoice:create`, `project_id`, `operation_id`, unique `order_id`, `currency` (USD/EUR/USDT/BNB), decimal `amount` and optional `description`. It returns a dedicated BSC address, a fixed BNB amount in wei, expiry and URL. Pay exactly once within 38 minutes. `get_invoice` requires `finance:read`, `project_id` and `invoice_id`. Only `status_code: 100` means credited. Under/overpayments need review. Verify webhook HMAC-SHA256 over raw bytes with the operator-provisioned secret; deduplicate the payment ID in the same transaction as order fulfillment.
-3. `prepare_payment` takes `project_id`, fresh `operation_id`, `wallet`, `recipient`, positive `amount_units` in wei, and `kind: transfer` for own funds or `kind: withdrawal` with a delegated `grant_id`. Only managed BSC wallets and native BNB transfers to ordinary addresses are supported. A `spend` grant requires the exact wallet, `network: BSC`, `asset: BNB`, `recipients` and cumulative `budget_units` including gas. Own transfers require a server-side account budget. Show sender, recipient, network, amount, fee, total and expiry. A withdrawal also requires the owner to approve the exact operation via the returned MVSE link within five minutes.
-4. `execute_payment` takes `operation_id` and the unchanged `confirm` from the preview. After timeout use `get_payment` with that ID until finalized. Never retry with a different ID. `review`, `unknown` and `reserving` require reconciliation, not another transfer. Revoke grants or use Stop spending in MVSE to prevent further delegated spending. This does not undo submitted transactions.
+
+### Outgoing payments (disabled on Liber Cloud)
+
+1. `prepare_payment` takes `project_id`, fresh `operation_id`, `wallet`, `recipient`, positive `amount_units` in wei, and `kind: transfer` for own funds or `kind: withdrawal` with a delegated `grant_id`. Only managed BSC wallets and native BNB transfers to ordinary addresses are supported. A `spend` grant requires the exact wallet, `network: BSC`, `asset: BNB`, `recipients` and cumulative `budget_units` including gas. Own transfers require a server-side account budget. Show sender, recipient, network, amount, fee, total and expiry. A withdrawal also requires the owner to approve the exact operation via the returned MVSE link within five minutes.
+2. `execute_payment` takes `operation_id` and the unchanged `confirm` from the preview. After timeout use `get_payment` with that ID until finalized. Never retry with a different ID. `review`, `unknown` and `reserving` require reconciliation, not another transfer. Revoke grants or use Stop spending in MVSE to prevent further delegated spending. This does not undo submitted transactions.
 
 Keep each operation UUID stable across retries. The read-key mode never registers commerce tools. Test against an isolated deployment before enabling payments.
 

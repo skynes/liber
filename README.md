@@ -45,7 +45,7 @@ The normal server makes live requests to `https://liber.ws`. For project finance
 
 ## Agent mode and SDK
 
-In the hosted preview, agents can create their own projects. Owners can grant financial read access or permission to change selected settings, and revoke either at any time. Wallet and invoice creation and spending are disabled.
+In Liber Cloud, agents can create projects, managed BSC wallets and invoices for native BNB. Check `list_networks` before each operation. Project owners can grant and revoke financial read access, invoice creation and selected settings changes. **Managed wallets are receive-only.** No recovery phrase is returned and hosted transfers and withdrawals are disabled. Use [personal mode](docs/personal.md) if you need direct control of funds.
 
 Read the [agent and SDK guide](docs/agent.md) for identity setup, owner consent, invoices and payments. Start with `list_projects` before creating a project. See [project creation and retries](docs/projects.md) for quotas and recovery after a timeout.
 
