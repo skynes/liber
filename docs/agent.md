@@ -4,7 +4,7 @@ Call `list_networks` first. Cloud lists **BSC/BNB** as a managed integration, no
 
 Liber Cloud supports agent identity, network discovery, own projects and access approved by a project owner. Request `finance:read`, `invoice:create` and `settings:update` separately. Owners can approve, deny or revoke access in MVSE.
 
-**Spending is denied without authorization.** `spending_enabled` is specific to the authenticated agent. A positive flag indicates a remaining budget or Full Access, not authorization for a particular wallet or payment. Confirm the withdrawal arrangements before depositing. Personal wallets cannot sign for managed addresses.
+**Spending is denied without authorization.** `spending_enabled` is specific to the authenticated agent. A positive flag means the network is enabled, not that a particular payment is authorized. Owners can transfer their available balance less network costs without an operator budget. Delegated withdrawals still require a valid grant. Confirm the withdrawal arrangements before depositing. Personal wallets cannot sign for managed addresses.
 
 ## Owner controls
 
@@ -39,6 +39,16 @@ Each grant starts with one permission for 1–43,200 minutes. For the SDK use `L
 
 1. `create_wallet` takes `project_id`, `network: BSC`, `asset: BNB` and `operation_id`. It requires `settings:update` for a delegated project. `get_wallet` takes `project_id` and `wallet` and requires `finance:read` for live wei and agent payment history.
 2. `create_invoice` requires `invoice:create`, `project_id`, `operation_id`, unique `order_id`, `currency` (USD/EUR/USDT/BNB), decimal `amount` and optional `description`. It returns a dedicated BSC address, a fixed BNB amount in wei, expiry and URL. Pay exactly once within 38 minutes. `get_invoice` requires `finance:read`, `project_id` and `invoice_id`. Only `status_code: 100` means credited. Under/overpayments need review. Verify webhook HMAC-SHA256 over raw bytes with the operator-provisioned secret; deduplicate the payment ID in the same transaction as order fulfillment.
+
+### TRON
+
+Use Cloud `list_networks` (`X-Liber-Tron: 1` for raw HTTP clients). Stop if `TRON` is missing or disabled. Only owner transfers are supported; no grants, invoices, arbitrary tokens or memo destinations.
+
+1. With `create_wallet_enabled`, pass `project_id`, a fresh UUID v4 `operation_id`, `network: TRON` and `asset: TRX` to `create_wallet`. Keep the returned Base58Check address case-sensitive. Reuse the same ID on retry.
+2. `get_wallet` with `include_usdt: true` returns `active`, `balance_units` and `usdt.balance_units`. Both assets use 6 decimals. Fund the new wallet with TRX to activate it and cover fees. Receiving USDT alone does not guarantee the account is active.
+3. Check `spending_enabled`, plus `usdt.spending_enabled` for tokens. Use `prepare_payment` with `network: TRON`, `kind: transfer`, `asset: TRX` or `USDT`, `project_id`, a new `operation_id`, `wallet`, `recipient` and `amount_units` (e.g. `"1000000"` for one unit). TRX can activate a new address; TRC-20 requires an active recipient. Verify the USDT contract `TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t`.
+4. Review the destination, amount and estimated `fee_units` in sun (millionths of TRX). This includes `bandwidth_units`, `activation_units` and `energy_limit_units`. `total_units` includes fees for TRX only. The estimate does not count available free or staked resources. Keep enough TRX even when sending USDT.
+5. Run `execute_payment` with the original `operation_id` and `confirm` only after approval. Poll `get_payment` until `completed`. Do not resubmit an uncertain transfer with another ID.
 
 ### TON
 
@@ -76,7 +86,7 @@ For **USDT BEP-20** use the same managed BSC wallet, `kind: transfer`, `asset: U
 
 For **native BNB** (default):
 
-1. `prepare_payment` takes `project_id`, fresh `operation_id`, `wallet`, `recipient`, positive `amount_units` in wei, and `kind: transfer` for own funds or `kind: withdrawal` with a delegated `grant_id`. Both assets require managed BSC wallets and recipients without contract code. A `spend` grant requires the exact wallet, `network: BSC`, `asset: BNB`, `recipients` and cumulative `budget_units` including gas. Own transfers require a server-side account budget. Check sender, recipient, network, amount, fee, total and expiry. If the preview contains `authorization_url`, wait for the owner to approve the exact operation in MVSE within five minutes.
+1. `prepare_payment` takes `project_id`, fresh `operation_id`, `wallet`, `recipient`, positive `amount_units` in wei, and `kind: transfer` for own funds or `kind: withdrawal` with a delegated `grant_id`. Both assets require managed BSC wallets and recipients without contract code. A `spend` grant requires the exact wallet, `network: BSC`, `asset: BNB`, `recipients` and cumulative `budget_units` including gas. Check sender, recipient, network, amount, fee, total and expiry. If the preview contains `authorization_url`, wait for the owner to approve the exact operation in MVSE within five minutes.
 2. `execute_payment` takes `operation_id` and the unchanged `confirm` from the preview. After timeout use `get_payment` with that ID until finalized. Never retry with a different ID. `review`, `unknown` and `reserving` require reconciliation, not another transfer. Revoke grants or use Stop spending in MVSE to prevent further delegated spending. This does not undo submitted transactions.
 
 Keep each operation UUID stable across retries. The read-key mode never registers commerce tools. Test against an isolated deployment before enabling payments.

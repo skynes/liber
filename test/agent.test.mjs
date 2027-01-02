@@ -119,6 +119,35 @@ test('delegated operations validate owner approval links and fail closed on miss
   await assert.rejects(preview(), /invalid_response/);
 });
 
+test('TRON binds TRX and TRC-20 previews to the network, token and itemized fees', async context => {
+  let reply;
+  context.mock.method(globalThis, 'fetch', async url => {
+    if (url === `${base}/start`) return challenge({});
+    if (url === `${base}/complete`) return Response.json({ status: 'authenticated', identity: { fingerprint },
+      access_token: 'mvse_at_private_fixture', access_token_expires_at: message.expires_at });
+    return Response.json(reply);
+  });
+  const agent = await LiberAgent.login(privateKey, { createAccount: true });
+  const input = { project_id, operation_id: '3f30b5bb-ec54-4cc4-9d80-51534bcede11', network: 'TRON', kind: 'transfer',
+    asset: 'USDT', wallet: 'TNTmZrR99A7astQpi8DXkP5kFtYmMa9eoR', recipient: 'TDcW7cbLdSJ7KVYBgExfJEwBrRdxq77C9K', amount_units: '1000000' };
+  const original = { ...input, state: 'prepared', expires_at: message.expires_at, fee_units: '8000000', fee_asset: 'TRX',
+    confirm: 'a'.repeat(48), energy_limit_units: '7700000', bandwidth_units: '300000', activation_units: '0', decimals: 6,
+    total_units: input.amount_units, contract: 'TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t' };
+  reply = original;
+  const prepare = changes => agent.commerce('prepare_payment', { ...input, ...changes });
+  assert.deepEqual(await prepare(), original);
+  for (const change of [{ network: undefined }, { asset: undefined }, { asset: 'GRAM' }, { kind: 'withdrawal' },
+    { grant_id: input.operation_id }, { recipient: input.wallet }, { recipient: original.contract }]) await assert.rejects(prepare(change));
+  for (const change of [{ contract: input.recipient }, { network: 'TON' }, { decimals: 18 }, { fee_asset: 'USDT' },
+    { fee_units: '1' }, { energy_limit_units: '0' }, { activation_units: '1' }, { total_units: '9000000' }]) {
+    reply = { ...original, ...change };
+    await assert.rejects(prepare(), /invalid_response/);
+  }
+  reply = { ...original, asset: 'TRX', total_units: '1300000', energy_limit_units: '0', fee_units: '300000' };
+  delete reply.contract;
+  assert.deepEqual(await prepare({ asset: 'TRX' }), reply);
+});
+
 test('TON binds GRAM and Jetton previews to the requested transfer and native costs', async context => {
   let reply;
   context.mock.method(globalThis, 'fetch', async url => {

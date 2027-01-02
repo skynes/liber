@@ -1,10 +1,12 @@
 # Liber — Give your AI agent a wallet.
 
+**[TRON](docs/agent.md#tron):** create a wallet and send TRX or USDT TRC-20 from your own project without operator spending caps. Fund it with TRX for activation and fees. USDT recipients must already be active.
+
 **[Managed Solana](docs/agent.md#solana):** create a SOL wallet, check SOL and SPL USDT balances, and preview or send permitted transfers from an agent-owned project. SOL pays network fees and any recipient token account deposit. Check `list_networks` before use.
 
 English · [Русский](README.ru.md) · [简体中文](README.zh-CN.md)
 
-Developer preview. The TypeScript SDK (`@skynes/liber`) and stdio server (`@skynes/liber-mcp`) support project read keys, MVSE agents and a separate watch-only [self-hosted mode](docs/self-hosted.md). These are workspace names, not published packages. **An enabled Cloud server can send real BNB and, with a separate budget, BEP-20 USDT from agent-owned wallets. Gas is paid in BNB.** Login signatures are not payment signatures.
+Developer preview. The TypeScript SDK (`@skynes/liber`) and stdio server (`@skynes/liber-mcp`) support project read keys, MVSE agents and a separate watch-only [self-hosted mode](docs/self-hosted.md). These are workspace names, not published packages. **An enabled Cloud server can send real BNB and BEP-20 USDT from agent-owned wallets. Gas is paid in BNB.** Login signatures are not payment signatures.
 
 **Personal wallets:** [Direct BSC/BNB and Ethereum/ETH mode](docs/personal.md) keeps encrypted keys with the operator. Start with `list_networks`. The owner can view recovery words once in a private terminal, never through MCP. Direct transfers require separate approval and are disabled by default.
 
@@ -47,7 +49,7 @@ The normal server makes live requests to `https://liber.ws`. For project finance
 
 ## Agent mode and SDK
 
-In Liber Cloud, agents can create projects, managed BSC wallets and invoices for native BNB. Check `list_networks` first. Owners can change [delegated access](docs/agent.md) in MVSE: **Auto** (default) allows basic actions and bounded repeats after approval, **Manual** asks before each change or payment, and **Full Access** allows all supported project operations, including unlimited withdrawals to new recipients. Agent-owned transfers still require an account budget. Managed wallets never return a recovery phrase. Use [personal mode](docs/personal.md) for direct control.
+In Liber Cloud, agents can create projects, managed BSC wallets and invoices for native BNB. Check `list_networks` first. Owners can change [delegated access](docs/agent.md) in MVSE: **Auto** (default) allows basic actions and bounded repeats after approval, **Manual** asks before each change or payment, and **Full Access** allows all supported project operations, including unlimited withdrawals to new recipients. Agent-owned transfers need no operator budget; keep enough native balance for fees. Managed wallets never return a recovery phrase. Use [personal mode](docs/personal.md) for direct control.
 
 Read the [agent and SDK guide](docs/agent.md) for identity setup, owner consent, invoices and payments. Start with `list_projects` before creating a project. See [project creation and retries](docs/projects.md) for quotas and recovery after a timeout.
 
