@@ -119,6 +119,37 @@ test('delegated operations validate owner approval links and fail closed on miss
   await assert.rejects(preview(), /invalid_response/);
 });
 
+test('TON binds GRAM and Jetton previews to the requested transfer and native costs', async context => {
+  let reply;
+  context.mock.method(globalThis, 'fetch', async url => {
+    if (url === `${base}/start`) return challenge({});
+    if (url === `${base}/complete`) return Response.json({ status: 'authenticated', identity: { fingerprint },
+      access_token: 'mvse_at_private_fixture', access_token_expires_at: message.expires_at });
+    return Response.json(reply);
+  });
+  const agent = await LiberAgent.login(privateKey, { createAccount: true });
+  const input = { project_id, operation_id: '3f30b5bb-ec54-4cc4-9d80-51534bcede11', network: 'TON', kind: 'transfer',
+    asset: 'USDT', wallet: 'UQ' + 'A'.repeat(46), recipient: 'EQ' + 'B'.repeat(46), amount_units: '1000000' };
+  const original = { ...input, state: 'prepared', expires_at: message.expires_at, fee_units: '10000000', fee_asset: 'GRAM',
+    confirm: 'a'.repeat(48), attached_units: '100000000', decimals: 6, total_units: input.amount_units,
+    jetton_wallet: 'UQ' + 'C'.repeat(46), master: 'EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs' };
+  reply = original;
+  const prepare = changes => agent.commerce('prepare_payment', { ...input, ...changes });
+  assert.deepEqual(await prepare(), original);
+  for (const change of [{ network: undefined }, { asset: undefined }, { asset: 'TON' }, { kind: 'withdrawal' },
+    { grant_id: input.operation_id }, { recipient: '0:abcd' }]) await assert.rejects(prepare(change));
+  for (const change of [{ master: input.recipient }, { network: 'SOLANA' }, { decimals: 9 }, { fee_asset: 'USDT' },
+    { fee_units: '0' }, { recipient: input.wallet }, { attached_units: '0' }, { jetton_wallet: undefined }]) {
+    reply = { ...original, ...change };
+    await assert.rejects(prepare(), /invalid_response/);
+  }
+  reply = { ...original, asset: 'GRAM', decimals: 9, total_units: '11000000', attached_units: '0' };
+  delete reply.master;
+  delete reply.jetton_wallet;
+  await assert.rejects(prepare(), /invalid_response/);
+  assert.deepEqual(await prepare({ asset: 'GRAM' }), reply);
+});
+
 test('Solana requires an explicit asset and checks mint, decimals, network and native costs', async context => {
   let reply;
   context.mock.method(globalThis, 'fetch', async url => {

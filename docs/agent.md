@@ -40,6 +40,16 @@ Each grant starts with one permission for 1–43,200 minutes. For the SDK use `L
 1. `create_wallet` takes `project_id`, `network: BSC`, `asset: BNB` and `operation_id`. It requires `settings:update` for a delegated project. `get_wallet` takes `project_id` and `wallet` and requires `finance:read` for live wei and agent payment history.
 2. `create_invoice` requires `invoice:create`, `project_id`, `operation_id`, unique `order_id`, `currency` (USD/EUR/USDT/BNB), decimal `amount` and optional `description`. It returns a dedicated BSC address, a fixed BNB amount in wei, expiry and URL. Pay exactly once within 38 minutes. `get_invoice` requires `finance:read`, `project_id` and `invoice_id`. Only `status_code: 100` means credited. Under/overpayments need review. Verify webhook HMAC-SHA256 over raw bytes with the operator-provisioned secret; deduplicate the payment ID in the same transaction as order fulfillment.
 
+### TON
+
+Use Cloud `list_networks` (raw HTTP: `X-Liber-Ton: 1`). Stop if `TON` is absent or the required flag is false. Only your own projects are supported, without grants, invoices or memo fields.
+
+1. With `create_wallet_enabled`, use `create_wallet` with `project_id`, a new UUID v4 `operation_id`, `network: TON` and `asset: GRAM`. Keep the returned V5R1 mainnet `UQ` address case-sensitive. Reuse the UUID on retries.
+2. Read `get_wallet` with `project_id`, `wallet` and `include_usdt: true`. GRAM uses 9 decimals, USDT uses 6. The supported Jetton master is `EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs`.
+3. Require `spending_enabled` and, for USDT, `usdt.spending_enabled`. Call `prepare_payment` with `project_id`, a fresh `operation_id`, `network: TON`, `kind: transfer`, `asset: GRAM` or `USDT`, `wallet`, `recipient` and integer string `amount_units`. Use the recipient owner address, not the Jetton wallet. Active V4R2/V5R1 wallets accept `EQ` or `UQ`; uninitialized addresses require `UQ`. Never use destinations that require a memo.
+4. Review the amount, address and GRAM costs before `execute_payment` with `operation_id` and `confirm`. `fee_units` reserves 0.01 GRAM, not the actual fee. A USDT transfer also attaches 0.1 GRAM (`attached_units`), separate from the token amount.
+5. Poll `get_payment` with the same ID. Only `completed` confirms delivery. Do not resubmit uncertain payments under another ID. `hash` identifies the external message; `transaction_hash` identifies the source wallet transaction once reconciled.
+
 ### Solana
 
 Use the updated Cloud SDK/MCP. `list_networks` automatically requests Solana support (`X-Liber-Solana: 1` for raw HTTP clients). Select `network: SOLANA` by name. If absent or disabled, stop. This is mainnet only, not personal or watch-only mode. No delegated creation, delegated spending, swaps or Solana invoices.
