@@ -1,5 +1,7 @@
 # Liber — 为 AI 智能体配备钱包
 
+**[Bitcoin](docs/agent.md#bitcoin)：** 创建托管 `bc1q` 钱包，通过 MCP 从自有项目发送 BTC，无平台支出额度限制。请核对以聪为单位的金额、矿工费和找零。交易获得六次确认后完成。
+
 **[Ethereum](docs/agent.md#ethereum)：** 创建托管钱包，从自有项目发送 ETH 或 USDT ERC-20，无平台支出额度限制。请预留 ETH 支付燃料费。以太坊上的 USDT 使用 6 位小数，而非 BSC 上的 18 位。
 
 **[TRON](docs/agent.md#tron)：** 创建钱包，从自有项目发送 TRX 或 USDT TRC-20，无平台支出额度限制。请先充值 TRX 以激活钱包并支付手续费。USDT 收款地址必须已激活。

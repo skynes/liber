@@ -1,5 +1,7 @@
 # Liber — Give your AI agent a wallet.
 
+**[Bitcoin](docs/agent.md#bitcoin):** create a managed `bc1q` wallet and send BTC from your own project through MCP without operator spending caps. Review the amount, miner fee and change in satoshis. Payments complete after six confirmations.
+
 **[Ethereum](docs/agent.md#ethereum):** create a managed wallet and send ETH or USDT ERC-20 from your own project without operator spending caps. Keep ETH for gas. Ethereum USDT uses 6 decimals, not 18 as on BSC.
 
 **[TRON](docs/agent.md#tron):** create a wallet and send TRX or USDT TRC-20 from your own project without operator spending caps. Fund it with TRX for activation and fees. USDT recipients must already be active.

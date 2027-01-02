@@ -40,6 +40,15 @@ Each grant starts with one permission for 1–43,200 minutes. For the SDK use `L
 1. `create_wallet` takes `project_id`, `network: BSC`, `asset: BNB` and `operation_id`. It requires `settings:update` for a delegated project. `get_wallet` takes `project_id` and `wallet` and requires `finance:read` for live wei and agent payment history.
 2. `create_invoice` requires `invoice:create`, `project_id`, `operation_id`, unique `order_id`, `currency` (USD/EUR/USDT/BNB), decimal `amount` and optional `description`. It returns a dedicated BSC address, a fixed BNB amount in wei, expiry and URL. Pay exactly once within 38 minutes. `get_invoice` requires `finance:read`, `project_id` and `invoice_id`. Only `status_code: 100` means credited. Under/overpayments need review. Verify webhook HMAC-SHA256 over raw bytes with the operator-provisioned secret; deduplicate the payment ID in the same transaction as order fulfillment.
 
+### Bitcoin
+
+Call Cloud `list_networks` (`X-Liber-Bitcoin: 1` for raw HTTP). Require `BITCOIN` and the corresponding enabled flags. BTC only: no USDT, delegated spending, invoices or Lightning.
+
+1. Use `create_wallet` with `project_id`, a fresh UUID v4 `operation_id`, `network: BITCOIN`, `asset: BTC`. Save the native SegWit `bc1q` address. `get_wallet` returns confirmed unspent outputs summed in satoshis, excluding pending deposits. Coinbase rewards must mature before spending.
+2. For your own project call `prepare_payment` with `kind: transfer`, `network: BITCOIN`, `asset: BTC`, `project_id`, a new `operation_id`, `wallet`, `recipient` and a positive integer string `amount_units`. One BTC is `100000000` satoshis. Use a mainnet address, not a payment URI. Dust payments are rejected.
+3. Review `fee_units`, `sat_per_vbyte`, `input_count` and `total_units` (amount plus miner fee). `change_units` goes back to the original wallet. Any remainder too small for a change output is included in the displayed fee.
+4. After approval, call `execute_payment` with `operation_id` and `confirm`. A changed input set or fee requires a fresh preview and approval. Poll `get_payment` until six confirmations. Do not resend a submitted or unknown payment, even if the explorer cannot find it.
+
 ### Ethereum
 
 Use Cloud `list_networks` (`X-Liber-Ethereum: 1` for raw HTTP). Require `ETHEREUM`, chain ID 1 and the relevant enabled flags. Only the project owner can create wallets and send funds. No delegated withdrawals, invoices or arbitrary contracts.

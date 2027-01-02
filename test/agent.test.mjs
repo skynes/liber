@@ -119,6 +119,31 @@ test('delegated operations validate owner approval links and fail closed on miss
   await assert.rejects(preview(), /invalid_response/);
 });
 
+test('Bitcoin binds network, satoshi totals, change and selected inputs to owner-only BTC', async context => {
+  let reply;
+  context.mock.method(globalThis, 'fetch', async url => {
+    if (url === `${base}/start`) return challenge({});
+    if (url === `${base}/complete`) return Response.json({ status: 'authenticated', identity: { fingerprint },
+      access_token: 'mvse_at_private_fixture', access_token_expires_at: message.expires_at });
+    return Response.json(reply);
+  });
+  const agent = await LiberAgent.login(privateKey, { createAccount: true });
+  const input = { project_id, operation_id: '3f30b5bb-ec54-4cc4-9d80-51534bcede11', network: 'BITCOIN', kind: 'transfer',
+    asset: 'BTC', wallet: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', recipient: '1BoatSLRHtKNngkdXEeobR76b53LETtpyT', amount_units: '100000' };
+  const original = { ...input, state: 'prepared', expires_at: message.expires_at, fee_units: '290', fee_asset: 'BTC',
+    confirm: 'a'.repeat(48), input_count: 1, inputs_hash: 'b'.repeat(64), sat_per_vbyte: 2, change_units: '5000', total_units: '100290' };
+  const prepare = changes => agent.commerce('prepare_payment', { ...input, ...changes });
+  reply = original;
+  assert.deepEqual(await prepare(), original);
+  for (const change of [{ network: 'ETHEREUM' }, { asset: 'USDT' }, { recipient: input.wallet }, { recipient: 'tb1q' + 'q'.repeat(38) },
+    { kind: 'withdrawal', grant_id: input.operation_id }, { amount_units: '2100000000000001' }]) await assert.rejects(prepare(change));
+  for (const change of [{ total_units: input.amount_units }, { fee_asset: 'ETH' }, { change_units: '15' }, { inputs_hash: 'bad' },
+    { input_count: 0 }, { sat_per_vbyte: 0 }]) {
+    reply = { ...original, ...change };
+    await assert.rejects(prepare(), /invalid_response/);
+  }
+});
+
 test('Ethereum requires explicit network, owner transfers, ETH gas and six-decimal ERC-20 USDT', async context => {
   let reply;
   context.mock.method(globalThis, 'fetch', async url => {

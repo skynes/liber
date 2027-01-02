@@ -36,7 +36,7 @@ async function request<Schema extends z.ZodType>(schema: Schema, url: string, me
     const response = await fetch(url, {
       method, redirect: 'error', signal: AbortSignal.timeout(20000),
       headers: { Accept: 'application/json', 'Content-Type': 'application/json',
-        ...(url === `${liber}/list_networks` ? { 'X-Liber-Solana': '1', 'X-Liber-Ton': '1', 'X-Liber-Tron': '1', 'X-Liber-Ethereum': '1' } : {}),
+        ...(url === `${liber}/list_networks` ? { 'X-Liber-Solana': '1', 'X-Liber-Ton': '1', 'X-Liber-Tron': '1', 'X-Liber-Ethereum': '1', 'X-Liber-Bitcoin': '1' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body),
     });
     if (!response.ok) {
@@ -63,7 +63,9 @@ const tonRecipient = z.string().regex(/^(?:EQ|UQ)[\w-]{46}$/);
 const master = z.literal('EQCxE6mUtQJKFnGfaROTKOt1lZbDiiX1kCixRv7Nw2Id_sDs');
 const tron = z.string().regex(/^T[1-9A-HJ-NP-Za-km-z]{33}$/);
 const trc20 = z.literal('TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t');
-const chains = z.enum(['BSC', 'SOLANA', 'TON', 'TRON', 'ETHEREUM']);
+const btc = z.string().regex(/^bc1q[023456789acdefghjklmnpqrstuvwxyz]{38}$/);
+const btcRecipient = z.string().regex(/^(?:[13][1-9A-HJ-NP-Za-km-z]{25,34}|bc1q[023456789acdefghjklmnpqrstuvwxyz]{38}|bc1[qp][023456789acdefghjklmnpqrstuvwxyz]{58})$/);
+const chains = z.enum(['BSC', 'SOLANA', 'TON', 'TRON', 'ETHEREUM', 'BITCOIN']);
 export const commerceTools = {
   list_networks: z.strictObject({}),
   list_merchants: z.strictObject({}),
@@ -72,23 +74,26 @@ export const commerceTools = {
   create_project: z.strictObject({ ...operation, name: z.string().trim().min(1).max(80), project_id: objectId.optional(),
     grant_id: z.uuidv4().optional() }).refine(value => Boolean(value.project_id) === Boolean(value.grant_id)),
   update_project_settings: z.strictObject({ ...project, currencies: z.array(z.enum(['USD', 'EUR', 'USDT', 'BNB'])).optional(),
-    networks: z.array(chains).max(5).optional(), webhook: z.url().nullable().optional(),
+    networks: z.array(chains).max(6).optional(), webhook: z.url().nullable().optional(),
     confirm: z.string().regex(/^[a-f0-9]{64}$/).optional() }),
-  create_wallet: z.strictObject({ ...project, ...operation, network: chains, asset: z.enum(['BNB', 'SOL', 'GRAM', 'TRX', 'ETH']) })
+  create_wallet: z.strictObject({ ...project, ...operation, network: chains, asset: z.enum(['BNB', 'SOL', 'GRAM', 'TRX', 'ETH', 'BTC']) })
     .refine(value => value.network === 'BSC' ? value.asset === 'BNB' : !value.grant_id &&
-      value.asset === ({ ETHEREUM: 'ETH', TON: 'GRAM', TRON: 'TRX', SOLANA: 'SOL' })[value.network]),
+      value.asset === ({ BITCOIN: 'BTC', ETHEREUM: 'ETH', TON: 'GRAM', TRON: 'TRX', SOLANA: 'SOL' })[value.network]),
   list_wallets: z.strictObject(project),
-  get_wallet: z.strictObject({ ...project, wallet: z.union([bsc, sol, ton, tron]), include_usdt: z.boolean().optional() }),
+  get_wallet: z.strictObject({ ...project, wallet: z.union([bsc, sol, ton, tron, btc]), include_usdt: z.boolean().optional() }),
   create_invoice: z.strictObject({ ...project, ...operation, order_id: z.string().regex(/^[\w-]{1,80}$/),
     amount: z.string().regex(/^(?:0|[1-9]\d{0,7})(?:\.\d{1,6})?$/), currency: z.enum(['USD', 'EUR', 'USDT', 'BNB']),
     description: z.string().max(180).optional() }),
   get_invoice: z.strictObject({ ...project, invoice_id: objectId }),
-  prepare_payment: z.strictObject({ ...project, ...operation, kind: z.enum(['transfer', 'withdrawal']), wallet: z.union([bsc, sol, ton, tron]),
-    network: chains.optional(), asset: z.enum(['BNB', 'USDT', 'SOL', 'GRAM', 'TRX', 'ETH']).optional(),
-    recipient: z.union([z.string().regex(/^0x[a-fA-F0-9]{40}$/), sol, tonRecipient, tron]), amount_units: z.string().regex(/^[1-9]\d{0,28}$/) })
+  prepare_payment: z.strictObject({ ...project, ...operation, kind: z.enum(['transfer', 'withdrawal']), wallet: z.union([bsc, sol, ton, tron, btc]),
+    network: chains.optional(), asset: z.enum(['BNB', 'USDT', 'SOL', 'GRAM', 'TRX', 'ETH', 'BTC']).optional(),
+    recipient: z.union([z.string().regex(/^0x[a-fA-F0-9]{40}$/), sol, tonRecipient, tron, btcRecipient]), amount_units: z.string().regex(/^[1-9]\d{0,28}$/) })
     .refine(value => {
       if (!value.network || value.network === 'BSC') return value.wallet.startsWith('0x') && value.recipient.startsWith('0x') &&
         (!value.asset || value.asset === 'BNB' || value.asset === 'USDT');
+      if (value.network === 'BITCOIN') return value.kind === 'transfer' && !value.grant_id && value.asset === 'BTC' &&
+        btc.safeParse(value.wallet).success && btcRecipient.safeParse(value.recipient).success && value.wallet !== value.recipient &&
+        /^\d+$/.test(value.amount_units) && BigInt(value.amount_units) <= 2100000000000000n;
       if (value.network === 'ETHEREUM') return value.kind === 'transfer' && !value.grant_id &&
         (value.asset === 'ETH' || value.asset === 'USDT') && bsc.safeParse(value.wallet).success &&
         /^0x[a-fA-F0-9]{40}$/.test(value.recipient) && value.recipient.toLowerCase() !== value.wallet &&
@@ -150,6 +155,17 @@ const tonPayment = tonTerms.extend({ ...tonState, confirm: z.string().regex(/^[a
     ? value.decimals === 6 && value.master && value.jetton_wallet && value.attached_units === '100000000' && value.total_units === value.amount_units
     : value.decimals === 9 && !value.master && !value.jetton_wallet && value.attached_units === '0' &&
       BigInt(value.total_units) === BigInt(value.amount_units) + BigInt(value.fee_units)));
+const btcNetwork = { network: z.literal('BITCOIN'), asset: z.literal('BTC') };
+const btcManaged = { ...btcNetwork, owner: objectId, address: btc };
+const btcState = { state: state.state, hash: z.string().regex(/^[a-f0-9]{64}$/).optional() };
+const btcTerms = z.object({ ...operation, ...btcNetwork, project_id: objectId, kind: z.literal('transfer'), wallet: btc,
+  recipient: btcRecipient, amount_units: units, total_units: units, fee_units: units, fee_asset: z.literal('BTC'), change_units: units,
+  input_count: z.int().min(1).max(250), inputs_hash: z.string().regex(/^[a-f0-9]{64}$/), sat_per_vbyte: z.int().positive().max(5000)
+}).refine(value => value.wallet !== value.recipient && BigInt(value.amount_units) > 0n && BigInt(value.fee_units) > 0n &&
+  BigInt(value.amount_units) + BigInt(value.fee_units) === BigInt(value.total_units) &&
+  BigInt(value.total_units) + BigInt(value.change_units) <= 2100000000000000n &&
+  (value.change_units === '0' || BigInt(value.change_units) >= 294n));
+const btcPayment = btcTerms.safeExtend({ ...btcState, confirm: z.string().regex(/^[a-f0-9]{48}$/), expires_at: z.iso.datetime() });
 const ethNetwork = { network: z.literal('ETHEREUM'), asset: z.literal('ETH') };
 const ethManaged = { ...ethNetwork, owner: objectId, address: bsc };
 const erc20 = { contract: z.literal('0xdac17f958d2ee523a2206206994597c13d831ec7'), decimals: z.literal(6) };
@@ -174,7 +190,7 @@ const tronPayment = tronTerms.extend({ ...tronState, confirm: z.string().regex(/
   (value.asset === 'USDT' ? value.contract && value.activation_units === '0' && BigInt(value.energy_limit_units) > 0n &&
     BigInt(value.bandwidth_units) > 0n && value.total_units === value.amount_units : !value.contract && value.energy_limit_units === '0' &&
     BigInt(value.total_units) === BigInt(value.amount_units) + BigInt(value.fee_units)));
-const payment = z.union([bscPayment, solPayment, tonPayment, tronPayment, ethPayment]);
+const payment = z.union([bscPayment, solPayment, tonPayment, tronPayment, ethPayment, btcPayment]);
 const settings = z.object({ currencies: z.array(symbol), networks: z.array(symbol), webhook: z.literal('configured').nullable() });
 const changes = z.object({ 'settings.agentCurrencies': z.array(symbol).optional(), 'settings.agentNetworks': z.array(symbol).optional(),
   'settings.webhook': z.url().nullable().optional() });
@@ -194,6 +210,9 @@ const commerceOutput = {
       decimals: z.literal(9), custody: z.literal('managed'), recovery: z.literal('operator_only').default('operator_only'),
       invoice_enabled: z.literal(false), create_wallet_enabled: z.boolean(), receive_enabled: z.boolean(), spending_enabled: z.boolean(),
       usdt: z.object({ master, decimals: z.literal(6), fee_asset: z.literal('GRAM'), spending_enabled: z.boolean() }) }),
+    z.object({ ...btcNetwork, decimals: z.literal(8), custody: z.literal('managed'), confirmations: z.literal(6),
+      genesis: z.literal('000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f'), invoice_enabled: z.literal(false),
+      create_wallet_enabled: z.boolean(), receive_enabled: z.boolean(), spending_enabled: z.boolean() }),
     z.object({ ...ethNetwork, chain_id: z.literal(1), decimals: z.literal(18), custody: z.literal('managed'),
       invoice_enabled: z.literal(false), create_wallet_enabled: z.boolean(), receive_enabled: z.boolean(), spending_enabled: z.boolean(),
       usdt: z.object({ ...erc20, fee_asset: z.literal('ETH'), spending_enabled: z.boolean() }) }),
@@ -207,10 +226,11 @@ const commerceOutput = {
   update_project_settings: z.union([approval, z.object({ applied: z.literal(true), changes }), z.object({ before: settings, changes, confirm: z.string() })]),
   create_wallet: z.union([approval, z.object({ ...managed, project_id: objectId }), z.object({ ...solManaged, project_id: objectId }),
     z.object({ ...tonManaged, project_id: objectId }), z.object({ ...tronManaged, project_id: objectId }),
-    z.object({ ...ethManaged, project_id: objectId })]),
+    z.object({ ...ethManaged, project_id: objectId }), z.object({ ...btcManaged, project_id: objectId })]),
   list_wallets: z.object({ owner: objectId, wallets: z.array(z.object({ address: z.string(), asset: z.string(),
     network: z.string(), cached_balance: z.string() })) }),
-  get_wallet: z.union([z.object({ ...ethManaged, balance_units: units, usdt: z.object({ ...erc20, balance_units: units }).optional(),
+  get_wallet: z.union([z.object({ ...btcManaged, balance_units: units, history: z.array(z.object({ terms: btcTerms, ...btcState })) }),
+    z.object({ ...ethManaged, balance_units: units, usdt: z.object({ ...erc20, balance_units: units }).optional(),
     history: z.array(z.object({ terms: ethTerms, ...state })) }), z.object({ ...managed, balance_units: units, usdt: z.object({ ...usdt, balance_units: units }).optional(),
     history: z.array(z.object({ terms, ...state })) }), z.object({ ...solManaged, balance_units: units,
     usdt: z.object({ mint, decimals: z.literal(6), account: sol, balance_units: units }).optional(),

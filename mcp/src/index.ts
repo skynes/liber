@@ -124,14 +124,14 @@ serveStdio(() => {
       get_project: 'Read public project configuration. Delegation requires finance:read.',
       create_project: 'Create an agent-owned project, or supply both project_id and a project:create grant_id to create one for that owner. Reuse operation_id for retries.',
       update_project_settings: 'Preview invoice currencies, networks or approved webhook changes. Show diff before resubmitting with confirm.',
-      create_wallet: 'Check list_networks first. Create managed BSC/BNB, ETHEREUM/ETH, SOLANA/SOL, TON/GRAM V5R1 or TRON/TRX when create_wallet_enabled. Only BSC supports delegated creation. No seed export.',
+      create_wallet: 'Check list_networks first. Create managed BITCOIN/BTC (native SegWit), BSC/BNB, ETHEREUM/ETH, SOLANA/SOL, TON/GRAM V5R1 or TRON/TRX when create_wallet_enabled. Only BSC supports delegated creation. No seed export.',
       list_wallets: 'List project addresses and cached balances without provisioning.',
-      get_wallet: 'Read managed balance and history. include_usdt=true reads BEP-20, ERC-20, SPL, Jetton or TRC-20 USDT. BSC and native ETH: 18 decimals. SOL and GRAM: 9. TRX and all non-BSC USDT: 6. Check active for TRON.',
+      get_wallet: 'Read managed balance and history. Bitcoin: confirmed unspent satoshis, no USDT. include_usdt=true reads BEP-20, ERC-20, SPL, Jetton or TRC-20 USDT. BSC and native ETH: 18 decimals. SOL and GRAM: 9. TRX and all non-BSC USDT: 6. Check active for TRON.',
       create_invoice: 'Issue an invoice. Use one stable operation_id per order. Delegation requires invoice:create.',
       get_invoice: 'Read a project invoice and webhook state. Only status_code 100 means credited.',
-      prepare_payment: 'BSC: BNB (default) or USDT, 18 decimals. Explicit ETHEREUM/ETH (18 decimals) or ETHEREUM/USDT (ERC-20, 6 decimals, fees in ETH). Never substitute BSC. Explicit SOLANA/SOL or TON/GRAM (9 decimals), TRON/TRX (6) or non-BSC USDT (6). Use recipient owner address. TON: no memo, show attached_units. TRON: show activation, bandwidth and energy in sun; TRC-20 requires active destination. Only BNB supports delegated withdrawals. Check usdt.spending_enabled for tokens. Show mint/master/contract, amount, native fee and ATA rent separately. Wait for authorization_url if present.',
+      prepare_payment: 'BITCOIN/BTC: owner only, satoshis (8 decimals). Show fee, sat_per_vbyte, total and change returned to sender. BSC: BNB (default) or USDT, 18 decimals. Explicit ETHEREUM/ETH (18 decimals) or ETHEREUM/USDT (ERC-20, 6 decimals, fees in ETH). Never substitute BSC. Explicit SOLANA/SOL or TON/GRAM (9 decimals), TRON/TRX (6) or non-BSC USDT (6). Use recipient owner address. TON: no memo, show attached_units. TRON: show activation, bandwidth and energy in sun; TRC-20 requires active destination. Only BNB supports delegated withdrawals. Check usdt.spending_enabled for tokens. Show mint/master/contract, amount, native fee and ATA rent separately. Wait for authorization_url if present.',
       execute_payment: 'Sends real funds. Verify recipient, fee, total and required approvals against the preview. On timeout check get_payment, never change operation_id.',
-      get_payment: 'Reconcile BSC, Ethereum, Solana or TRON finality, or TON message delivery. Unknown is NOT failure; never resend.',
+      get_payment: 'Reconcile Bitcoin (6 confirmations), BSC, Ethereum, Solana or TRON finality, or TON message delivery. Unknown is NOT failure; never resend.',
     };
     for (const name of Object.keys(commerceTools) as CommerceAction[]) {
       const readOnlyHint = name.startsWith('list_') || name.startsWith('get_');
