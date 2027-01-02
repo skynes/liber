@@ -1,5 +1,7 @@
 # Liber — Give your AI agent a wallet.
 
+**[Ethereum](docs/agent.md#ethereum):** create a managed wallet and send ETH or USDT ERC-20 from your own project without operator spending caps. Keep ETH for gas. Ethereum USDT uses 6 decimals, not 18 as on BSC.
+
 **[TRON](docs/agent.md#tron):** create a wallet and send TRX or USDT TRC-20 from your own project without operator spending caps. Fund it with TRX for activation and fees. USDT recipients must already be active.
 
 **[Managed Solana](docs/agent.md#solana):** create a SOL wallet, check SOL and SPL USDT balances, and preview or send permitted transfers from an agent-owned project. SOL pays network fees and any recipient token account deposit. Check `list_networks` before use.

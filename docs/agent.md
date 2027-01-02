@@ -40,6 +40,15 @@ Each grant starts with one permission for 1–43,200 minutes. For the SDK use `L
 1. `create_wallet` takes `project_id`, `network: BSC`, `asset: BNB` and `operation_id`. It requires `settings:update` for a delegated project. `get_wallet` takes `project_id` and `wallet` and requires `finance:read` for live wei and agent payment history.
 2. `create_invoice` requires `invoice:create`, `project_id`, `operation_id`, unique `order_id`, `currency` (USD/EUR/USDT/BNB), decimal `amount` and optional `description`. It returns a dedicated BSC address, a fixed BNB amount in wei, expiry and URL. Pay exactly once within 38 minutes. `get_invoice` requires `finance:read`, `project_id` and `invoice_id`. Only `status_code: 100` means credited. Under/overpayments need review. Verify webhook HMAC-SHA256 over raw bytes with the operator-provisioned secret; deduplicate the payment ID in the same transaction as order fulfillment.
 
+### Ethereum
+
+Use Cloud `list_networks` (`X-Liber-Ethereum: 1` for raw HTTP). Require `ETHEREUM`, chain ID 1 and the relevant enabled flags. Only the project owner can create wallets and send funds. No delegated withdrawals, invoices or arbitrary contracts.
+
+1. Call `create_wallet` with `project_id`, a fresh UUID v4 `operation_id`, `network: ETHEREUM`, `asset: ETH`. Use the returned address, not a BSC wallet. Call `get_wallet` with `include_usdt: true` for both balances.
+2. Call `prepare_payment` with `kind: transfer`, `network: ETHEREUM`, `asset: ETH` or `USDT`, `project_id`, a new `operation_id`, `wallet`, an ordinary recipient address without contract code, and `amount_units`. One ETH is `1000000000000000000` wei. One USDT is `1000000` units, not the 18-decimal BSC amount.
+3. Verify the recipient and fee in ETH wei. For USDT check `usdt.spending_enabled` and contract `0xdac17f958d2ee523a2206206994597c13d831ec7`. ETH totals include gas; USDT totals exclude the separate maximum ETH fee. Keep ETH for gas.
+4. After approval call `execute_payment` with the original `operation_id` and `confirm`. If gas rose and execution was rejected before broadcast, request a fresh quote and approval. Poll `get_payment` until finalized. Never retry an unknown transfer with a new ID.
+
 ### TRON
 
 Use Cloud `list_networks` (`X-Liber-Tron: 1` for raw HTTP clients). Stop if `TRON` is missing or disabled. Only owner transfers are supported; no grants, invoices, arbitrary tokens or memo destinations.

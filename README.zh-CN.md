@@ -1,5 +1,7 @@
 # Liber — 为 AI 智能体配备钱包
 
+**[Ethereum](docs/agent.md#ethereum)：** 创建托管钱包，从自有项目发送 ETH 或 USDT ERC-20，无平台支出额度限制。请预留 ETH 支付燃料费。以太坊上的 USDT 使用 6 位小数，而非 BSC 上的 18 位。
+
 **[TRON](docs/agent.md#tron)：** 创建钱包，从自有项目发送 TRX 或 USDT TRC-20，无平台支出额度限制。请先充值 TRX 以激活钱包并支付手续费。USDT 收款地址必须已激活。
 
 **[托管 Solana 钱包](docs/agent.md#solana)：** 创建地址，查看 SOL 和 SPL USDT 余额，预览并发送自有项目的转账。网络手续费和创建收款方代币账户的费用以 SOL 支付。请先调用 `list_networks`。

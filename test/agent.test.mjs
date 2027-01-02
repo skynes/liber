@@ -119,6 +119,35 @@ test('delegated operations validate owner approval links and fail closed on miss
   await assert.rejects(preview(), /invalid_response/);
 });
 
+test('Ethereum requires explicit network, owner transfers, ETH gas and six-decimal ERC-20 USDT', async context => {
+  let reply;
+  context.mock.method(globalThis, 'fetch', async url => {
+    if (url === `${base}/start`) return challenge({});
+    if (url === `${base}/complete`) return Response.json({ status: 'authenticated', identity: { fingerprint },
+      access_token: 'mvse_at_private_fixture', access_token_expires_at: message.expires_at });
+    return Response.json(reply);
+  });
+  const agent = await LiberAgent.login(privateKey, { createAccount: true });
+  const input = { project_id, operation_id: '3f30b5bb-ec54-4cc4-9d80-51534bcede11', network: 'ETHEREUM', kind: 'transfer',
+    asset: 'USDT', wallet: '0x' + '1'.repeat(40), recipient: '0x' + '2'.repeat(40), amount_units: '1000000' };
+  const original = { ...input, state: 'prepared', expires_at: message.expires_at, fee_units: '100000000000000', fee_asset: 'ETH',
+    confirm: 'a'.repeat(48), decimals: 6, total_units: input.amount_units, contract: '0xdac17f958d2ee523a2206206994597c13d831ec7' };
+  const prepare = changes => agent.commerce('prepare_payment', { ...input, ...changes });
+  reply = original;
+  assert.equal((await prepare()).decimals, 6);
+  await assert.rejects(prepare({ network: undefined }), /invalid_response/);
+  await assert.rejects(prepare({ kind: 'withdrawal', grant_id: input.operation_id }));
+  for (const change of [{ network: 'BSC' }, { decimals: 18 }, { fee_asset: 'BNB' }, { fee_units: '0' },
+    { contract: '0x55d398326f99059ff775485246999027b3197955' }, { total_units: '1000001' }]) {
+    reply = { ...original, ...change };
+    await assert.rejects(prepare(), /invalid_response/);
+  }
+  reply = { ...original, asset: 'ETH', decimals: undefined, contract: undefined, total_units: '100000001000000' };
+  assert.equal((await prepare({ asset: 'ETH' })).asset, 'ETH');
+  reply.total_units = input.amount_units;
+  await assert.rejects(prepare({ asset: 'ETH' }), /invalid_response/);
+});
+
 test('TRON binds TRX and TRC-20 previews to the network, token and itemized fees', async context => {
   let reply;
   context.mock.method(globalThis, 'fetch', async url => {
